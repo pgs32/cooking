@@ -128,7 +128,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-11-27.2';
+const VERSION = '2026-12-09.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -205,7 +205,7 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { alert('Could not save – storage may be full. Please back up and remove large images.'); }
 }
-let ui = Object.assign({ q: '', scope: 'all', sort: 'added-desc', tags: [], fav: false, weekOffset: 0, convTab: 'weight', importTab: 'web', shopSort: 'added' },
+let ui = Object.assign({ q: '', scope: 'all', sort: 'added-desc', tags: [], fav: false, weekOffset: 0, convTab: 'weight', importTab: 'find', shopSort: 'added' },
   (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
 ui.scale = {};
 function saveUi() { const { q, scale, ...keep } = ui; localStorage.setItem(UIKEY, JSON.stringify(keep)); }
@@ -351,7 +351,8 @@ function listRecipes() {
   el.innerHTML = html;
 }
 function addMenuButtons() {
-  return `<button onclick="newRecipe()">✏️ <b>Type in a new recipe</b><div class="muted">Fill in the form yourself</div></button>
+  return `<button onclick="ui.importTab='find';go('import')">🔎 <b>Find a recipe by name</b><div class="muted">Type a title from a magazine – Waitrose, Tesco, BBC Good Food…</div></button>
+    <button onclick="newRecipe()">✏️ <b>Type in a new recipe</b><div class="muted">Fill in the form yourself</div></button>
     <button onclick="ui.importTab='web';go('import')">🌐 <b>Import from a website</b><div class="muted">Paste a recipe page link</div></button>
     <button onclick="ui.importTab='text';go('import')">📋 <b>Copy &amp; paste text</b><div class="muted">From an email, document or message</div></button>`;
 }
@@ -547,11 +548,23 @@ function viewImport() {
   const t = ui.importTab;
   main.innerHTML = `
   <div class="seg">
-    <button class="${t === 'web' ? 'on' : ''}" onclick="ui.importTab='web';viewImport()">🌐 Website</button>
+    <button class="${t === 'find' ? 'on' : ''}" onclick="ui.importTab='find';viewImport()">🔎 By name</button>
+    <button class="${t === 'web' ? 'on' : ''}" onclick="ui.importTab='web';viewImport()">🌐 Link</button>
     <button class="${t === 'text' ? 'on' : ''}" onclick="ui.importTab='text';viewImport()">📋 Paste text</button>
     <button class="${t === 'html' ? 'on' : ''}" onclick="ui.importTab='html';viewImport()">&lt;/&gt; Page source</button>
     <button class="${t === 'file' ? 'on' : ''}" onclick="ui.importTab='file';viewImport()">📁 File</button>
   </div>
+  ${t === 'find' ? `<div class="card">
+    <label for="fq">Recipe name</label>
+    <input id="fq" type="search" enterkeyhint="search" placeholder="e.g. Chicken with braised lettuce & peas" onkeydown="if(event.key==='Enter')findByName()">
+    <div class="grid2">
+      <div><label for="fs">Look on</label><select id="fs" onchange="$('#fseen').value=(S.settings.seenIn||{})[this.value]??FIND_SITES[this.value].seen">${opts(Object.entries(FIND_SITES).map(([k, v]) => [k, v.name]), ui.findSite || 'waitrose')}</select></div>
+      <div><label for="fseen">Where you saw it</label><input id="fseen" value="${esc((S.settings.seenIn || {})[ui.findSite || 'waitrose'] ?? FIND_SITES[ui.findSite || 'waitrose'].seen)}" placeholder="e.g. Waitrose Food, Dec 2026"></div>
+    </div>
+    <button class="btn primary block mt" onclick="findByName()">🔎 Find &amp; import</button>
+    <div id="fstat" class="status"></div>
+    <p class="hint">Saved with the magazine as its origin and the web page as the link. Tip: add the issue to “Where you saw it”, e.g. <i>Waitrose Food, Dec 2026</i>.</p>
+  </div>` : ''}
   ${t === 'web' ? `<div class="card">
     <label for="iu">Recipe web page address</label>
     <input id="iu" type="url" inputmode="url" placeholder="https://www.bbcgoodfood.com/recipes/…" value="${esc(pendingImport?.url || '')}">
@@ -607,20 +620,101 @@ function parseMarkdown(md, url) {
   let site = ''; try { site = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
   return fixRecipe(Object.assign(r, { sourceType: 'Website', source: site, sourceUrl: url }));
 }
+async function tryImport(url, onStatus) {
+  const routes = importRoutes(url); let last = '';
+  for (let i = 0; i < routes.length; i++) {
+    onStatus && onStatus(`Fetching recipe… ${i ? `(trying route ${i + 1} of ${routes.length})` : ''}`);
+    try {
+      const txt = await fetchText(routes[i].u);
+      const r = routes[i].kind === 'md' ? parseMarkdown(txt, url) : parseRecipeHtml(txt, url);
+      if (r.ingredients.length >= 2 && r.method.length) return r;
+      last = 'the site blocked the recipe';
+    } catch (e) { last = e.name === 'AbortError' ? 'timed out' : e.message; }
+  }
+  throw new Error(last || 'could not load page');
+}
+/* ---------- Find a recipe by its name (e.g. from the Waitrose magazine) ---------- */
+const FIND_SITES = {
+  waitrose: { name: 'Waitrose', guess: s => `https://www.waitrose.com/ecom/recipe/${s}`, site: 'waitrose.com', path: /waitrose\.com\/(ecom\/recipe\/|home\/recipes\/recipedirectory)/, seen: 'Waitrose Food magazine', search: q => `https://www.waitrose.com/ecom/recipes?searchTerm=${encodeURIComponent(q)}` },
+  tesco: { name: 'Tesco', guess: s => `https://www.tesco.com/recipes/en-GB/recipe/${s}`, site: 'tesco.com', path: /(tesco\.com\/recipes\/.*recipe\/|realfood\.tesco\.com\/recipes\/)/, seen: 'Tesco magazine' },
+  bbc: { name: 'BBC Good Food', guess: s => `https://www.bbcgoodfood.com/recipes/${s}`, site: 'bbcgoodfood.com', path: /bbcgoodfood\.com\/recipes\/[a-z0-9-]+$/, seen: 'BBC Good Food magazine' },
+  any: { name: 'Any website', site: '', path: /./, seen: '' }
+};
+const slugify = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’‘]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+function parseSearchLinks(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), out = [];
+  doc.querySelectorAll('a.result__a, a[data-testid="result-title-a"], h2 a, a').forEach(a => {
+    let h = a.getAttribute('href') || '';
+    const u = h.match(/[?&]uddg=([^&]+)/); if (u) h = decodeURIComponent(u[1]);
+    if (h.startsWith('//')) h = 'https:' + h;
+    if (/^https?:\/\//.test(h) && !/duckduckgo\.com|bing\.com|google\./.test(h)) out.push({ url: h.split('#')[0], title: htmlText(a.textContent) });
+  });
+  return out;
+}
+async function webSearch(q, site) {
+  const query = (site ? 'site:' + site + ' ' : '') + q + ' recipe';
+  const ddg = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query);
+  const tries = [...(S.settings.proxy ? [S.settings.proxy] : []), ...FALLBACK_PROXIES].map(p => ({ u: proxyUrl(p, ddg), kind: 'html' }));
+  tries.push({ u: 'https://r.jina.ai/' + ddg, kind: 'md' });
+  for (const t of tries) {
+    try {
+      const txt = await fetchText(t.u);
+      const links = t.kind === 'md'
+        ? [...txt.matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)].map(m => { let h = m[2]; const u = h.match(/[?&]uddg=([^&]+)/); if (u) h = decodeURIComponent(u[1]); return { url: h.split('#')[0], title: m[1] }; }).filter(l => !/duckduckgo\.com/.test(l.url))
+        : parseSearchLinks(txt);
+      if (links.length) return links;
+    } catch (e) {}
+  }
+  return [];
+}
+function scoreTitle(a, b) {
+  const w = s => new Set(slugify(s).split('-').filter(x => x.length > 2 && !['and', 'with', 'the', 'recipe'].includes(x)));
+  const A = w(a), B = w(b); if (!A.size) return 0; let n = 0; A.forEach(x => { if (B.has(x)) n++; }); return n / A.size;
+}
+async function findByName() {
+  const title = $('#fq').value.trim(), siteKey = $('#fs').value, seen = $('#fseen').value.trim(), st = $('#fstat');
+  if (!title) { $('#fq').focus(); return; }
+  ui.findSite = siteKey; S.settings.seenIn = S.settings.seenIn || {}; S.settings.seenIn[siteKey] = seen; saveUi(); save();
+  const F = FIND_SITES[siteKey], guess = F.guess ? F.guess(slugify(title)) : '';
+  st.innerHTML = '<span class="spin"></span> Searching the web…';
+  let links = (await webSearch(title, F.site)).filter(l => F.path.test(l.url));
+  const seenU = new Set(); links = links.filter(l => !seenU.has(l.url) && seenU.add(l.url));
+  links.forEach(l => l.score = Math.max(scoreTitle(title, l.title), scoreTitle(title, l.url)));
+  links.sort((a, b) => b.score - a.score);
+  const cands = [];
+  if (links[0] && links[0].score >= 0.5) cands.push(links[0].url);
+  if (guess && !cands.includes(guess)) cands.push(guess);
+  for (const u of cands) {
+    try {
+      const r = await tryImport(u, m => st.innerHTML = '<span class="spin"></span> ' + esc(m));
+      if (scoreTitle(title, r.title) < 0.4 && u !== guess) continue;
+      applySeen(r, seen); draft = r; go('edit/new'); toast('Found it – check and save'); return;
+    } catch (e) {}
+  }
+  // could not import automatically: offer the pages to open, then use the Save to Cooking bookmark
+  setPendingSeen(seen);
+  const list = links.slice(0, 6);
+  const gq = 'https://www.google.com/search?q=' + encodeURIComponent((F.site ? 'site:' + F.site + ' ' : '') + title);
+  st.innerHTML = `<div class="banner">${F.site ? F.name + ' blocks apps from reading its pages, so' : 'This site needs'} one more tap: open the recipe, then tap your <b>Save to Cooking</b> bookmark and it comes straight back here.</div>
+    ${list.length ? `<div class="muted small mb">Matches found:</div><div class="pick mb">${list.map(l => `<a class="btn block" style="justify-content:flex-start;text-align:left;border-radius:0;border:0;border-bottom:1px solid var(--line)" href="${esc(l.url)}" target="_blank" rel="noopener">↗ ${esc(l.title || l.url)}</a>`).join('')}</div>` : ''}
+    ${guess ? `<a class="btn primary block mb" href="${esc(guess)}" target="_blank" rel="noopener">↗ Open “${esc(title)}” on ${esc(F.name)}</a>` : ''}
+    <a class="btn block mb" href="${esc(gq)}" target="_blank" rel="noopener">🔎 Search Google for it</a>
+    <p class="hint">If the page opens in a small window inside the app, tap <b>⋮ → Open in Chrome</b> first, then type <b>Save to Cooking</b> in the address bar. Not set up the bookmark yet? <a href="javascript:void 0" onclick="bookmarkletHelp()">Set it up</a>.</p>`;
+}
+function applySeen(r, seen) {
+  if (!seen) return;
+  const web = r.source;
+  Object.assign(r, { sourceType: 'Magazine', source: seen });
+  if (web && !r.notes.includes(web)) r.notes = (r.notes ? r.notes + '\n' : '') + 'Online: ' + web;
+}
+function setPendingSeen(seen) { S.settings.pendingSeen = seen ? { seen, at: Date.now() } : null; save(); }
 async function importUrl() {
   let url = $('#iu').value.trim(); const st = $('#istat');
   const m = url.match(/https?:\/\/\S+/); if (m) url = m[0];
   if (!/^https?:\/\//i.test(url)) { if (url && /\./.test(url)) url = 'https://' + url; else { st.textContent = 'Please enter a web address.'; return; } }
-  const routes = importRoutes(url); let last = '';
-  for (let i = 0; i < routes.length; i++) {
-    st.innerHTML = `<span class="spin"></span> Fetching recipe… ${i ? `(trying route ${i + 1} of ${routes.length})` : ''}`;
-    try {
-      const txt = await fetchText(routes[i].u);
-      const r = routes[i].kind === 'md' ? parseMarkdown(txt, url) : parseRecipeHtml(txt, url);
-      if (r.ingredients.length || r.method.length) { pendingImport = null; draft = r; go('edit/new'); toast('Recipe imported – check and save'); return; }
-      last = 'page loaded but the site blocked the recipe';
-    } catch (e) { last = e.name === 'AbortError' ? 'timed out' : e.message; }
-  }
+  let last = '';
+  const r = await tryImport(url, msg => st.innerHTML = '<span class="spin"></span> ' + msg).catch(e => { last = e.message; return null; });
+  if (r) { pendingImport = null; draft = r; go('edit/new'); toast('Recipe imported – check and save'); return; }
   st.innerHTML = `⚠️ Couldn't import that page (${esc(last)}). Big shops like Tesco and Waitrose block apps from reading their pages.<br>
     <b>Fix:</b> use the <b>Save to Cooking</b> bookmark on the recipe page instead – it reads the recipe straight from your own browser.
     <button class="btn primary block mt" onclick="bookmarkletHelp()">🔖 Set up Save to Cooking</button>`;
@@ -669,6 +763,9 @@ function handleCookImport(payload) {
     }
     Object.assign(r, { sourceType: 'Website', source: site, sourceUrl: d.url || r.sourceUrl });
     if (!r.image && d.image) r.image = d.image;
+    const ps = S.settings.pendingSeen;
+    if (ps && Date.now() - ps.at < 2 * 3600e3) applySeen(r, ps.seen);
+    if (ps) { S.settings.pendingSeen = null; save(); }
     draft = r; location.replace('#edit/new');
     toast(r.ingredients.length || r.method.length ? 'Recipe captured – check and save' : 'Could not find the recipe – please fill it in', 3000);
   } catch (e) { toast('Could not read the recipe from that page'); location.replace('#recipes'); }

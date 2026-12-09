@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-09.1
+- Find a recipe by name: type a title (e.g. from the Waitrose magazine), the app searches Waitrose / Tesco / BBC Good Food / any site and imports it
+- Records the magazine as the origin ("Where you saw it") with the web page as the link – also when captured with the Save to Cooking bookmark
+- If the site blocks importing, shows the matching pages to open and finish with the bookmark
+
 ## 2026-11-27.2
 - "Save to Cooking" bookmark: captures a recipe from the page in your own browser, so it works on sites that block importing (Tesco, Waitrose…)
 - Website import now tries every route (relays + reader service) instead of stopping at a blocked page, and explains what to do if all fail
