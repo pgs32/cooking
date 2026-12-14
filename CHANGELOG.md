@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14.1
+- New Inventory tab: fridge, freezer, dry store and wine rack (places editable in Settings) with item, quantity, unit, price, date bought and use-by / drink-by date
+- Use-by warnings (expired / within 3 days) with a count on the tab, "Use soon" filter, search and sorting, total value
+- −1 button to use one; when used up, remove and optionally add to the shopping list
+- Adding a recipe to the shopping list unticks ingredients you already have in the inventory
+- Inventory included in backup/restore and exportable as CSV
+
 ## 2026-12-09.1
 - Find a recipe by name: type a title (e.g. from the Waitrose magazine), the app searches Waitrose / Tesco / BBC Good Food / any site and imports it
 - Records the magazine as the origin ("Where you saw it") with the web page as the link – also when captured with the Save to Cooking bookmark

@@ -13,6 +13,7 @@ A phone-friendly, installable (PWA) kitchen app – no server, no accounts, no e
 - **Shopping list** – add a recipe's ingredients (untick what you have), add the whole week's planned ingredients, manual items, group by recipe, share the list
 - **Weekly menu planner** – Breakfast / Lunch / Dinner (configurable), add recipes or free text, week navigation, copy last week, share the week
 - **Conversions** – weight, volume (UK/US/metric), oven temperature °C / fan / °F / gas mark with table, cups → grams for common ingredients, handy reference tables
+- **Inventory** – fridge, freezer, dry store and wine rack with quantity, price, date bought and use-by / drink-by warnings; used-up items go to the shopping list
 - **Data** – full JSON backup (download or share), restore (merge or replace), export recipes to CSV or text, planner to CSV, shopping list to text
 
 ## Install
