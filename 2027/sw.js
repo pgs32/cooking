@@ -1,5 +1,5 @@
 // 2027 plans service worker – bump VERSION with each release
-const VERSION = '2026-12-15.1';
+const VERSION = '2026-12-15.2';
 const CACHE = 'plan2027-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));

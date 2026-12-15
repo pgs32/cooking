@@ -22,7 +22,7 @@ header button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius
 header .back{font-size:1.3rem;padding:4px 12px}
 main{padding:12px 12px calc(86px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
-nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.64rem;font-weight:600;min-width:0}
+nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.6rem;font-weight:600;min-width:0}
 nav.tabs a span{display:block;font-size:1.3rem;line-height:1.25;filter:grayscale(.6);opacity:.75}
 nav.tabs a.on{color:var(--acc)}nav.tabs a.on span{filter:none;opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -100,6 +100,12 @@ th{color:var(--acc2)}
 .empty{text-align:center;padding:30px 10px;color:var(--muted)}
 .hint{font-size:.78rem;color:var(--muted);margin-top:4px}
 .over{color:var(--hi)}
+.bk{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.bk:last-child{border:0}
+.bk .ic{font-size:1.5rem;flex:none}
+.bk .rv{font-size:.85rem;color:var(--ink);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.stars{color:#c99a2e;letter-spacing:1px}
+.starpick button{background:none;border:0;font-size:1.7rem;color:#c99a2e;padding:0 3px}
 </style>
 </head>
 <body>
@@ -111,11 +117,12 @@ th{color:var(--acc2)}
   <a href="#list/money" data-tab="money"><span>💷</span>Money</a>
   <a href="#list/holiday" data-tab="holiday"><span>✈️</span>Holidays</a>
   <a href="#timeline" data-tab="timeline"><span>🗓</span>Timeline</a>
+  <a href="#books" data-tab="books"><span>📚</span>Books</a>
   <a href="#data" data-tab="data"><span>💾</span>Data</a>
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.1';
+const VERSION = '2026-12-15.2';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -168,7 +175,7 @@ function openModal(html) { closeModal(); const bg = document.createElement('div'
 function closeModal() { const m = $('#modal'); if (m) m.remove(); }
 
 /* ---------- data ---------- */
-function blank() { return { version: 1, items: [], settings: { budget: '' }, meta: { created: nowIso(), lastBackup: null } }; }
+function blank() { return { version: 1, items: [], books: [], settings: { budget: '' }, meta: { created: nowIso(), lastBackup: null } }; }
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
@@ -177,7 +184,7 @@ function fixItem(x) {
   i.priority = +i.priority || 2;
   return i;
 }
-function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.settings = Object.assign(b.settings, d.settings || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.settings = Object.assign(b.settings, d.settings || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
@@ -210,7 +217,7 @@ function render() {
   const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   closeModal();
-  ({ overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  ({ books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
   if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
 }
 window.addEventListener('hashchange', render);
@@ -514,13 +521,14 @@ function viewData() {
     <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
+    <button class="btn" onclick="exportBooks()">Books (.csv)</button>
     <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
     <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
     <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
   <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
-  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · stored privately on this phone</p>`;
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · stored privately on this phone</p>`;
 }
 async function backup(share) {
   S.meta.lastBackup = nowIso(); save();
@@ -532,11 +540,12 @@ function restoreFile(file) {
   if (!file) return; const rd = new FileReader();
   rd.onload = () => {
     let j; try { j = JSON.parse(rd.result); if (!Array.isArray(j.items)) throw 0; } catch (e) { toast('That is not a 2027 backup file'); return; }
-    openModal(`<h3>Restore backup</h3><p>${j.items.length} plans${j.exported ? ', made ' + fmtD(j.exported.slice(0, 10)) : ''}.</p><div class="menu-list">
+    openModal(`<h3>Restore backup</h3><p>${j.items.length} plans${(j.books || []).length ? ', ' + j.books.length + ' books' : ''}${j.exported ? ', made ' + fmtD(j.exported.slice(0, 10)) : ''}.</p><div class="menu-list">
       <button id="rM">🔀 <b>Merge</b><div class="muted">Add to what is here; newer copies win</div></button>
       <button id="rR" style="color:var(--danger)">♻️ <b>Replace everything</b></button></div>`);
     $('#rR').onclick = () => { if (!confirm('Replace ALL plans with the backup?')) return; const { app, appVersion, exported, ...d } = j; S = normalise(d); save(); closeModal(); toast('Restored'); go('overview'); render(); };
-    $('#rM').onclick = () => { let a = 0, u = 0; normalise(j).items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
+    $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
+      nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
   };
   rd.readAsText(file);
 }
@@ -553,6 +562,81 @@ function exportSteps() {
   download(YEAR + '-steps-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 function wipe() { if (!confirm('Delete ALL plans from this phone?') || !confirm('Really? Make sure you have a backup.')) return; S = blank(); save(); go('overview'); render(); }
+
+/* ================= BOOKS ================= */
+const FORMATS = { Book: '📖', Audiobook: '🎧' };
+const monthKey = k => YEAR + '-' + pad(k + 1);
+const monthName = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: y === YEAR ? undefined : 'numeric' }); };
+const starStr = n => n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '';
+function viewBooks() {
+  setHeader('Books ' + YEAR, { actions: [['＋ Add', 'bookModal()']] });
+  ui.bkFmt = ui.bkFmt || 'All'; ui.bkSort = ui.bkSort || 'month';
+  const nB = S.books.filter(b => b.format === 'Book').length, nA = S.books.filter(b => b.format === 'Audiobook').length;
+  const rated = S.books.filter(b => b.rating), avg = rated.length ? rated.reduce((t, b) => t + b.rating, 0) / rated.length : 0;
+  main.innerHTML = `
+    <div class="stat">
+      <div class="card"><b>${S.books.length}</b><span>📚 In total</span></div>
+      <div class="card"><b>${nB}</b><span>📖 Books</span></div>
+      <div class="card"><b>${nA}</b><span>🎧 Audiobooks</span></div>
+    </div>
+    ${rated.length ? `<p class="muted small center" style="margin-top:-4px">Average rating <span class="stars">${starStr(Math.round(avg))}</span> ${avg.toFixed(1)}</p>` : ''}
+    <div class="seg">${['All', 'Book', 'Audiobook'].map(f => `<button class="${ui.bkFmt === f ? 'on' : ''}" onclick="ui.bkFmt='${f}';saveUi();viewBooks()">${f === 'All' ? 'All' : FORMATS[f] + ' ' + f + 's'}</button>`).join('')}</div>
+    <input type="search" placeholder="Search title, author, review…" value="${esc(ui.bkQ || '')}" oninput="ui.bkQ=this.value;listBooks()">
+    <div class="row mt"><select onchange="ui.bkSort=this.value;saveUi();listBooks()" aria-label="Sort">${opts([['month', 'By month'], ['month-desc', 'By month (latest first)'], ['title', 'Title A–Z'], ['author', 'Author A–Z'], ['rating', 'Highest rated']], ui.bkSort)}</select></div>
+    <div id="blist" class="mt"></div>`;
+  listBooks();
+}
+function listBooks() {
+  const q = (ui.bkQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let list = S.books.filter(b => (ui.bkFmt === 'All' || b.format === ui.bkFmt) && q.every(w => [b.title, b.author, b.review, b.format, monthName(b.month)].join(' ').toLowerCase().includes(w)));
+  const s = { month: (a, b) => a.month.localeCompare(b.month) || (a.added || '').localeCompare(b.added || ''), 'month-desc': (a, b) => b.month.localeCompare(a.month) || (b.added || '').localeCompare(a.added || ''),
+    title: (a, b) => a.title.localeCompare(b.title), author: (a, b) => (a.author || '~').localeCompare(b.author || '~') || a.title.localeCompare(b.title), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title) };
+  list.sort(s[ui.bkSort] || s.month);
+  const byMonth = ui.bkSort.startsWith('month');
+  let h = '', grp = null;
+  for (const b of list) {
+    if (byMonth && b.month !== grp) { if (grp !== null) h += '</div>'; const n = list.filter(x => x.month === b.month).length; h += `<div class="group-h" style="font-weight:700;color:var(--acc2);margin:14px 2px 6px">${esc(monthName(b.month))} <span class="muted small">${n}</span></div><div class="card" style="padding:2px 10px">`; grp = b.month; }
+    h += `<div class="bk" onclick="bookModal('${b.id}')"><span class="ic">${FORMATS[b.format] || '📖'}</span><div style="min-width:0;flex:1">
+      <div><b>${esc(b.title)}</b>${b.author ? ` <span class="muted small">– ${esc(b.author)}</span>` : ''}</div>
+      <div class="small">${b.rating ? `<span class="stars">${starStr(b.rating)}</span> ` : ''}<span class="muted">${esc(b.format)}${byMonth ? '' : ' · ' + esc(monthName(b.month))}</span></div>
+      ${b.review ? `<div class="rv">${esc(b.review)}</div>` : ''}</div></div>`;
+  }
+  if (byMonth && grp !== null) h += '</div>';
+  $('#blist').innerHTML = !S.books.length ? `<div class="empty">📚<br>No books yet.<br><button class="btn primary mt" onclick="bookModal()">＋ Add a book or audiobook</button></div>`
+    : byMonth ? (h || '<div class="empty">Nothing matches.</div>') : `<div class="card" style="padding:2px 10px">${h || '<div class="empty">Nothing matches.</div>'}</div>`;
+}
+let bkRating = 0;
+function bookModal(id) {
+  const now = new Date(), defM = now.getFullYear() === YEAR ? isoDay(now).slice(0, 7) : monthKey(0);
+  const b = id ? S.books.find(x => x.id === id) : { month: ui.bkLastMonth || defM, format: ui.bkFmt === 'Audiobook' ? 'Audiobook' : 'Book', title: '', author: '', rating: 0, review: '' };
+  if (!b) return; bkRating = b.rating || 0;
+  const months = MONTHS.map((m, k) => [monthKey(k), new Date(YEAR, k, 1).toLocaleDateString('en-GB', { month: 'long' })]);
+  if (!months.some(m => m[0] === b.month)) months.unshift([b.month, monthName(b.month)]);
+  openModal(`<h3>${id ? 'Edit' : 'Add'} book</h3>
+    <div class="grid2"><div><label for="bk_m">Month</label><select id="bk_m">${opts(months, b.month)}</select></div>
+      <div><label for="bk_f">Book or audiobook</label><select id="bk_f">${opts(Object.keys(FORMATS).map(f => [f, FORMATS[f] + ' ' + f]), b.format)}</select></div></div>
+    <label for="bk_t">Title *</label><input id="bk_t" value="${esc(b.title)}">
+    <label for="bk_a">Author</label><input id="bk_a" value="${esc(b.author || '')}">
+    <label>Rating</label><div class="starpick" id="bkStars"></div>
+    <label for="bk_r">Review</label><textarea id="bk_r" style="min-height:140px" placeholder="What did you think?">${esc(b.review || '')}</textarea>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delBook('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}
+      <button class="btn primary" onclick="saveBook(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  drawStars();
+  if (!id) setTimeout(() => $('#bk_t').focus(), 50);
+}
+function drawStars() { $('#bkStars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" onclick="bkRating=bkRating===${n}?0:${n};drawStars()" aria-label="${n} stars">${n <= bkRating ? '★' : '☆'}</button>`).join(''); }
+function saveBook(id) {
+  const title = $('#bk_t').value.trim(); if (!title) { toast('Please enter the title'); return; }
+  const v = { month: $('#bk_m').value, format: $('#bk_f').value, title, author: $('#bk_a').value.trim(), rating: bkRating, review: $('#bk_r').value.trim(), updated: nowIso() };
+  if (id) Object.assign(S.books.find(x => x.id === id), v); else S.books.push(Object.assign({ id: uid(), added: nowIso() }, v));
+  ui.bkLastMonth = v.month; saveUi(); save(); closeModal(); viewBooks(); toast(id ? 'Saved' : 'Added ' + title);
+}
+function delBook(id) { const b = S.books.find(x => x.id === id); if (!confirm(`Delete "${b.title}"?`)) return; S.books = S.books.filter(x => x.id !== id); save(); closeModal(); viewBooks(); }
+function exportBooks() {
+  const rows = [['Month', 'Format', 'Title', 'Author', 'Rating (out of 5)', 'Review']];
+  S.books.slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(b => rows.push([monthName(b.month), b.format, b.title, b.author, b.rating || '', b.review]));
+  download(YEAR + '-books-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
 
 render();
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
