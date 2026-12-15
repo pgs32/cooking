@@ -29,3 +29,7 @@ Browsers don't let a web app read other sites directly, so imports go through a 
 ## Releasing a new version
 
 Bump `VERSION` in both `index.html` and `sw.js`, add a line to `CHANGELOG.md`, commit and tag `vYYYY-MM-DD.N`.
+
+## Also in this repo: 2027 planner
+
+`/2027/` is a separate app – **2027** – for next year's home improvement projects, financial objectives and holidays, with timelines, cost estimates and priorities. Install it from `https://pgs32.github.io/cooking/2027/`. It keeps its own data and backups.

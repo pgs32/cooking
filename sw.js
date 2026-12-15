@@ -1,5 +1,5 @@
 // Cooking PWA service worker – bump VERSION with each release so phones pick up the update
-const VERSION = '2026-12-15.3';
+const VERSION = '2026-12-15.4';
 const CACHE = 'cooking-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 
@@ -17,6 +17,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // never touch recipe-import fetches
+  if (url.pathname.includes('/2027/')) return; // the 2027 app has its own service worker
   if (req.mode === 'navigate') {
     // network first so updates arrive; fall back to cached app offline (ignore ?url= share params)
     e.respondWith(fetch(req).then(res => {

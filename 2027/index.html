@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f5d62">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Plans for 2027 – home improvements, financial objectives and holidays">
+<title>2027</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#f5efe0;--card:#fffaf0;--ink:#2e2a22;--muted:#857a68;--line:#e3d8c0;--acc:#2f5d62;--acc2:#2f5d62;--hi:#b83a2e;--med:#c98a1c;--lo:#6b8f5e;--chip:#ece3cc;--danger:#a83232;--home:#b5532a;--money:#4f7a3a;--holiday:#2f6f9a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;color:inherit}
+a{color:var(--acc)}
+header{position:sticky;top:0;z-index:20;background:var(--acc2);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+header h1{font-size:1.15rem;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:.95rem;white-space:nowrap}
+header .back{font-size:1.3rem;padding:4px 12px}
+main{padding:12px 12px calc(86px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.64rem;font-weight:600;min-width:0}
+nav.tabs a span{display:block;font-size:1.3rem;line-height:1.25;filter:grayscale(.6);opacity:.75}
+nav.tabs a.on{color:var(--acc)}nav.tabs a.on span{filter:none;opacity:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+h2{font-size:1.3rem;margin:4px 0 6px}
+h3{font-size:1rem;margin:0 0 8px;color:var(--acc2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.92rem;text-align:center;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.danger{background:#fff;border-color:var(--danger);color:var(--danger)}
+.btn.block{display:flex;width:100%}.btn.sm{padding:6px 10px;font-size:.82rem}
+.btn:disabled{opacity:.45}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input[type=checkbox]{width:auto}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-size:.8rem;color:var(--muted);margin:10px 0 4px;font-weight:600}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.nf{flex:none}
+.between{justify-content:space-between}
+.mt{margin-top:8px}.mb{margin-bottom:8px}
+.muted{color:var(--muted);font-size:.85rem}.small{font-size:.8rem}.center{text-align:center}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap}
+.chip{flex:none;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:.82rem}
+.chip small{opacity:.6}.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;margin-bottom:10px;overflow-x:auto}
+.seg button{flex:1;border:0;background:none;padding:8px 6px;border-radius:8px;font-size:.85rem;white-space:nowrap}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:700}
+.pc{cursor:pointer;border-left:5px solid var(--line)}
+.pc.t-home{border-left-color:var(--home)}.pc.t-money{border-left-color:var(--money)}.pc.t-holiday{border-left-color:var(--holiday)}
+.pc .ttl{font-weight:700}
+.pr{display:inline-block;border-radius:6px;padding:0 7px;font-size:.72rem;font-weight:700;color:#fff;vertical-align:1px}
+.pr.p1{background:var(--hi)}.pr.p2{background:var(--med)}.pr.p3{background:var(--lo)}
+.st{display:inline-block;border-radius:6px;padding:0 7px;font-size:.72rem;font-weight:700;background:var(--chip);color:var(--ink)}
+.st.s-Done{background:#e4eedb;color:var(--money)}.st.s-In,.st.s-Booked{background:#dceaf4;color:var(--holiday)}.st.s-Dropped{text-decoration:line-through;opacity:.6}
+.bar{height:7px;background:var(--chip);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar span{display:block;height:100%;background:var(--acc)}
+.res{display:grid;grid-template-columns:1fr auto;gap:3px 10px}
+.res div:nth-child(odd){color:var(--muted)}.res div:nth-child(even){font-weight:700;text-align:right}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stat .card{margin:0;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.15rem}
+.stat span{font-size:.72rem;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--acc2)}
+.num{text-align:right;white-space:nowrap}
+.ms{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.ms:last-child{border:0}
+.ms input{width:22px;height:22px;flex:none}
+.ms.done .tx{text-decoration:line-through;opacity:.5}
+.ms .tx{flex:1}
+.lines .row{margin-bottom:6px}
+.lines .x{flex:none;background:none;border:0;color:var(--muted);font-size:1.2rem;padding:0 4px}
+/* timeline */
+.tl{position:relative;overflow:hidden}
+.tl-months{display:grid;grid-template-columns:repeat(12,1fr);font-size:.66rem;color:var(--muted);text-align:center;border-bottom:1px solid var(--line);padding-bottom:3px}
+.tl-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(12,1fr);pointer-events:none}
+.tl-grid div{border-left:1px dashed #e8dfc9}
+.tl-row{position:relative;padding:5px 0 3px;cursor:pointer}
+.tl-name{font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1}
+.tl-track{position:relative;height:12px}
+.tl-bar{position:absolute;top:0;height:12px;border-radius:6px;min-width:6px}
+.tl-dot{position:absolute;top:1px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;margin-left:-5px;background:var(--ink)}
+.tl-today{position:absolute;top:0;bottom:0;width:2px;background:var(--hi);z-index:2;opacity:.6}
+.mbar{display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:6px}
+.mbar div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.mbar i{display:block;width:100%;border-radius:4px 4px 0 0}
+.mbar small{font-size:.6rem;color:var(--muted);margin-top:2px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted);margin-top:6px}
+.legend span::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;background:var(--c)}
+.modal-bg{position:fixed;inset:0;background:rgba(20,30,30,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom))}
+.menu-list button{display:block;width:100%;text-align:left;padding:14px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2e2a22;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;font-size:.9rem;max-width:90vw;text-align:center}
+.banner{background:#fde9c8;border:1px solid #e8c58a;border-radius:12px;padding:10px;margin-bottom:10px;font-size:.9rem}
+.empty{text-align:center;padding:30px 10px;color:var(--muted)}
+.hint{font-size:.78rem;color:var(--muted);margin-top:4px}
+.over{color:var(--hi)}
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<main id="main"></main>
+<nav class="tabs" id="tabs">
+  <a href="#overview" data-tab="overview"><span>📊</span>Overview</a>
+  <a href="#list/home" data-tab="home"><span>🏠</span>Home</a>
+  <a href="#list/money" data-tab="money"><span>💷</span>Money</a>
+  <a href="#list/holiday" data-tab="holiday"><span>✈️</span>Holidays</a>
+  <a href="#timeline" data-tab="timeline"><span>🗓</span>Timeline</a>
+  <a href="#data" data-tab="data"><span>💾</span>Data</a>
+</nav>
+<script>
+'use strict';
+const VERSION = '2026-12-15.1';
+const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
+const YEAR = 2027;
+const TYPES = {
+  home: { name: 'Home improvements', one: 'home improvement project', icon: '🏠', color: 'var(--home)', hex: '#b5532a',
+    est: 'Cost estimate (£)', act: 'Spent so far (£)', start: 'Start', end: 'Finish',
+    extra: [['area', 'Room / area', 'e.g. Kitchen, garden'], ['who', 'Contractor / supplier', 'e.g. J Smith Builders']],
+    cats: ['Kitchen', 'Bathroom', 'Garden', 'Decorating', 'Heating & energy', 'Repairs', 'Furniture', 'Other'] },
+  money: { name: 'Financial objectives', one: 'financial objective', icon: '💷', color: 'var(--money)', hex: '#4f7a3a',
+    est: 'Target amount (£)', act: 'Achieved so far (£)', start: 'Start', end: 'Deadline',
+    extra: [['account', 'Account / where', 'e.g. Stocks & Shares ISA'], ['monthly', 'Monthly contribution (£)', 'e.g. 250', 'number']],
+    cats: ['Savings', 'Investing / ISA', 'Pension', 'Pay off debt', 'Emergency fund', 'Big purchase', 'Budgeting', 'Other'] },
+  holiday: { name: 'Holidays', one: 'holiday', icon: '✈️', color: 'var(--holiday)', hex: '#2f6f9a',
+    est: 'Estimated cost (£)', act: 'Paid so far (£)', start: 'Depart', end: 'Return',
+    extra: [['dest', 'Destination', 'e.g. Lake Garda'], ['who', 'Who is going', 'e.g. Simon & Helen']],
+    cats: ['Abroad', 'UK break', 'Campervan', 'City break', 'Cruise', 'Day trip', 'Other'] }
+};
+const STATUSES = ['Idea', 'Planned', 'Booked / committed', 'In progress', 'Done', 'Dropped'];
+const PRI = { 1: 'High', 2: 'Medium', 3: 'Low' };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const nowIso = () => new Date().toISOString();
+const pad = n => String(n).padStart(2, '0');
+const isoDay = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtD = s => s ? parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: parseDay(s).getFullYear() === YEAR ? undefined : 'numeric' }) : '';
+const money = v => (v === '' || v == null || isNaN(v)) ? '' : '£' + Math.round(+v).toLocaleString('en-GB');
+const money2 = v => (v === '' || v == null || isNaN(v)) ? '' : '£' + (+v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = v => v === '' || v == null || isNaN(v) ? 0 : +v;
+const uniq = a => [...new Set(a)];
+function opts(list, sel) { return list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(l)}</option>`; }).join(''); }
+function toast(m, ms = 2200) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function go(h) { location.hash = h; }
+function back() { if (history.length > 1) history.back(); else go('overview'); }
+function download(name, text, type = 'text/plain') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+const csvCell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+async function shareText(title, text) {
+  if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch (e) { download(title.replace(/[^\w-]+/g, '_') + '.txt', text); }
+}
+function openModal(html) { closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal'; bg.innerHTML = `<div class="modal">${html}</div>`; bg.addEventListener('click', e => { if (e.target === bg) closeModal(); }); document.body.appendChild(bg); }
+function closeModal() { const m = $('#modal'); if (m) m.remove(); }
+
+/* ---------- data ---------- */
+function blank() { return { version: 1, items: [], settings: { budget: '' }, meta: { created: nowIso(), lastBackup: null } }; }
+function fixItem(x) {
+  const t = nowIso();
+  const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
+    lines: [], milestones: [], notes: '', added: t, updated: t }, x || {});
+  if (!Array.isArray(i.lines)) i.lines = []; if (!Array.isArray(i.milestones)) i.milestones = [];
+  i.priority = +i.priority || 2;
+  return i;
+}
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.settings = Object.assign(b.settings, d.settings || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function load() {
+  const raw = localStorage.getItem(KEY);
+  try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
+  catch (e) { if (raw) { localStorage.setItem(KEY + '.rescue', raw); alert('2027 could not read its saved data. A copy has been kept safe - please do not add anything until it has been recovered.'); } }
+  return blank();
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('Could not save - storage may be full.'); } }
+let ui = Object.assign({ sort: 'priority', status: 'Active', pri: 'All', q: '', tlType: 'all' }, (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
+function saveUi() { localStorage.setItem(UIKEY, JSON.stringify(ui)); }
+const I = id => S.items.find(i => i.id === id);
+const estOf = i => i.lines.length ? i.lines.reduce((t, l) => t + num(l.amount), 0) : num(i.estimate);
+const active = i => i.status !== 'Dropped';
+function progress(i) {
+  if (i.type === 'money') { const e = estOf(i); return e ? Math.min(1, num(i.actual) / e) : null; }
+  if (i.milestones.length) return i.milestones.filter(m => m.done).length / i.milestones.length;
+  return i.status === 'Done' ? 1 : null;
+}
+
+/* ---------- header / router ---------- */
+function setHeader(title, o = {}) {
+  $('#hdr').innerHTML = (o.back ? `<button class="back" onclick="back()" aria-label="Back">‹</button>` : '') + `<h1>${esc(title)}</h1>` +
+    (o.actions || []).map(([l, fn]) => `<button onclick="${fn}">${l}</button>`).join('');
+}
+let lastView = '';
+function render() {
+  const h = decodeURIComponent(location.hash.slice(1)) || 'overview';
+  const [v, arg] = h.split('/');
+  const it = (v === 'item' || v === 'edit') && I(arg);
+  const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
+  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  closeModal();
+  ({ overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
+}
+window.addEventListener('hashchange', render);
+
+/* ---------- shared bits ---------- */
+const priBadge = p => `<span class="pr p${p}">${PRI[p]}</span>`;
+const stBadge = s => `<span class="st s-${esc(s.split(' ')[0])}">${esc(s)}</span>`;
+function dateRange(i) {
+  const T = TYPES[i.type];
+  if (i.start && i.end) return `${fmtD(i.start)} – ${fmtD(i.end)}`;
+  if (i.end) return `${T.end} ${fmtD(i.end)}`;
+  if (i.start) return `${T.start} ${fmtD(i.start)}`;
+  return 'No dates yet';
+}
+function itemCard(i) {
+  const T = TYPES[i.type], e = estOf(i), p = progress(i);
+  const extra = i.type === 'holiday' ? i.dest : i.type === 'home' ? i.area : i.account;
+  return `<div class="card pc t-${i.type}" onclick="go('item/${i.id}')">
+    <div class="row between"><div class="ttl" style="min-width:0">${esc(i.title)}</div><div class="nf">${priBadge(i.priority)}</div></div>
+    <div class="muted small">${[extra, i.category].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="row between small mt"><span>${stBadge(i.status)} <span class="muted">${esc(dateRange(i))}</span></span>
+      <b class="nf">${e ? money(e) : '<span class="muted">£ –</span>'}</b></div>
+    ${p !== null ? `<div class="bar"><span style="width:${Math.round(p * 100)}%;background:${T.color}"></span></div>
+      <div class="muted small">${i.type === 'money' ? `${money(i.actual) || '£0'} of ${money(e)} (${Math.round(p * 100)}%)` : i.milestones.length ? `${i.milestones.filter(m => m.done).length} of ${i.milestones.length} steps done` : ''}</div>` : ''}
+  </div>`;
+}
+
+/* ================= OVERVIEW ================= */
+function viewOverview() {
+  setHeader('2027 plans', { actions: [['＋ Add', 'addMenu()']] });
+  if (!S.items.length) {
+    main.innerHTML = `<div class="empty"><div style="font-size:3rem">🗓</div><h2>Plan your 2027</h2><p>Home improvements, financial objectives and holidays – with timelines, cost estimates and priorities.</p></div>
+      <div class="menu-list">${addButtons()}</div>`;
+    return;
+  }
+  const act = S.items.filter(active);
+  const spend = act.filter(i => i.type !== 'money'), homeT = spend.filter(i => i.type === 'home').reduce((t, i) => t + estOf(i), 0),
+    holT = spend.filter(i => i.type === 'holiday').reduce((t, i) => t + estOf(i), 0), paid = spend.reduce((t, i) => t + num(i.actual), 0);
+  const mon = act.filter(i => i.type === 'money'), monT = mon.reduce((t, i) => t + estOf(i), 0), monA = mon.reduce((t, i) => t + num(i.actual), 0);
+  const budget = num(S.settings.budget), total = homeT + holT;
+  // monthly spread of estimated spending (split evenly across months between start and end, inside 2027)
+  const m = Array(12).fill(0).map(() => ({ home: 0, holiday: 0 })), unsched = { home: 0, holiday: 0 };
+  spend.forEach(i => {
+    const e = estOf(i); if (!e) return;
+    const s = i.start || i.end, f = i.end || i.start;
+    if (!s) { unsched[i.type] += e; return; }
+    let a = parseDay(s), b = parseDay(f); if (b < a) [a, b] = [b, a];
+    const from = a.getFullYear() < YEAR ? 0 : a.getFullYear() > YEAR ? 12 : a.getMonth(), to = b.getFullYear() > YEAR ? 11 : b.getFullYear() < YEAR ? -1 : b.getMonth();
+    if (from > to) { unsched[i.type] += e; return; }
+    for (let k = from; k <= to; k++) m[k][i.type] += e / (to - from + 1);
+  });
+  const mx = Math.max(1, ...m.map(x => x.home + x.holiday));
+  const today = isoDay(new Date()), in60 = isoDay(new Date(Date.now() + 60 * 864e5));
+  const upcoming = [];
+  act.forEach(i => {
+    if (i.status === 'Done') return;
+    if (i.start && i.start >= today && i.start <= in60) upcoming.push([i.start, i, (TYPES[i.type].start) + ': ' + i.title]);
+    if (i.end && i.end >= today && i.end <= in60) upcoming.push([i.end, i, (TYPES[i.type].end) + ': ' + i.title]);
+    i.milestones.forEach(ms => { if (!ms.done && ms.date && ms.date <= in60) upcoming.push([ms.date, i, ms.text + ' – ' + i.title, ms.date < today]); });
+  });
+  upcoming.sort((a, b) => a[0].localeCompare(b[0]));
+  const high = act.filter(i => i.priority === 1 && i.status !== 'Done').sort((a, b) => (a.start || a.end || '9').localeCompare(b.start || b.end || '9'));
+  const cnt = s => act.filter(i => i.status === s).length;
+  main.innerHTML = `
+    <div class="stat">
+      <div class="card"><b>${act.filter(i => i.type === 'home').length}</b><span>🏠 Home projects</span></div>
+      <div class="card"><b>${mon.length}</b><span>💷 Financial goals</span></div>
+      <div class="card"><b>${act.filter(i => i.type === 'holiday').length}</b><span>✈️ Holidays</span></div>
+    </div>
+    <div class="card"><h3>Spending plans</h3><div class="res">
+      <div>🏠 Home improvements</div><div>${money(homeT) || '£0'}</div>
+      <div>✈️ Holidays</div><div>${money(holT) || '£0'}</div>
+      <div><b style="color:var(--ink)">Total estimated</b></div><div>${money(total) || '£0'}</div>
+      <div>Paid / spent so far</div><div>${money(paid) || '£0'}</div>
+      ${budget ? `<div>Budget for ${YEAR}</div><div>${money(budget)}</div><div>${budget >= total ? 'Left in budget' : 'Over budget by'}</div><div class="${budget >= total ? '' : 'over'}">${money(Math.abs(budget - total))}</div>` : ''}
+    </div>
+    ${budget ? `<div class="bar"><span style="width:${Math.min(100, Math.round(total / budget * 100))}%;background:${total > budget ? 'var(--hi)' : 'var(--acc)'}"></span></div>` : `<p class="hint">Set an overall budget in <a href="#data">Data → Settings</a> to compare against.</p>`}
+    <h3 class="mt" style="margin-top:14px">Estimated spending by month</h3>
+    <div class="mbar">${m.map((x, k) => { const t = x.home + x.holiday; return `<div title="${MONTHS[k]} ${money(t)}"><small>${t ? (t >= 1000 ? '£' + (t / 1000).toFixed(t >= 10000 ? 0 : 1) + 'k' : money(t)) : ''}</small><i style="height:${x.holiday / mx * 100}%;background:var(--holiday)"></i><i style="height:${x.home / mx * 100}%;background:var(--home);border-radius:${x.holiday ? 0 : '4px 4px 0 0'}"></i><small>${MONTHS[k][0]}</small></div>`; }).join('')}</div>
+    <div class="legend"><span style="--c:var(--home)">Home</span><span style="--c:var(--holiday)">Holidays</span>${unsched.home + unsched.holiday ? `<span style="--c:var(--line)">Not scheduled: ${money(unsched.home + unsched.holiday)}</span>` : ''}</div></div>
+    ${mon.length ? `<div class="card"><h3>Financial objectives</h3>
+      ${mon.sort((a, b) => a.priority - b.priority).map(i => { const e = estOf(i), p = e ? Math.min(1, num(i.actual) / e) : 0; return `<div style="cursor:pointer;margin-bottom:10px" onclick="go('item/${i.id}')">
+        <div class="row between small"><span>${priBadge(i.priority)} <b>${esc(i.title)}</b></span><span class="nf">${money(i.actual) || '£0'} / ${money(e) || '–'}</span></div>
+        <div class="bar"><span style="width:${Math.round(p * 100)}%;background:var(--money)"></span></div>
+        ${i.end ? `<div class="muted small">${TYPES.money.end} ${fmtD(i.end)}${i.monthly ? ' · ' + money(i.monthly) + '/month' : ''}</div>` : ''}</div>`; }).join('')}
+      <div class="res"><div>All targets</div><div>${money(monA) || '£0'} of ${money(monT) || '£0'}</div></div></div>` : ''}
+    <div class="card"><h3>Coming up (next 60 days)</h3>${upcoming.length ? `<table>${upcoming.slice(0, 12).map(([d, i, t, late]) => `<tr onclick="go('item/${i.id}')" style="cursor:pointer"><td class="${late ? 'over' : ''}" style="white-space:nowrap">${late ? '⚠️ ' : ''}${fmtD(d)}</td><td>${TYPES[i.type].icon} ${esc(t)}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing due in the next 60 days.</p>'}</div>
+    <div class="card"><h3>High priority (${high.length})</h3>${high.length ? `<table>${high.map(i => `<tr onclick="go('item/${i.id}')" style="cursor:pointer"><td>${TYPES[i.type].icon} ${esc(i.title)}<div class="muted small">${esc(dateRange(i))}</div></td><td class="num">${money(estOf(i))}</td></tr>`).join('')}</table>` : '<p class="muted">No high-priority plans.</p>'}</div>
+    <div class="card"><h3>By status</h3><div class="chips wrap">${STATUSES.map(s => `<span class="chip">${esc(s)} <small>${S.items.filter(i => i.status === s).length}</small></span>`).join('')}</div></div>`;
+}
+function addButtons() { return Object.entries(TYPES).map(([k, T]) => `<button onclick="newItem('${k}')">${T.icon} <b>Add a ${T.one}</b></button>`).join(''); }
+function addMenu() { openModal(`<h3>Add to 2027</h3><div class="menu-list">${addButtons()}</div>`); }
+let draft = null;
+function newItem(type) { draft = fixItem({ type }); closeModal(); go('edit/new-' + type); }
+
+/* ================= LISTS ================= */
+const SORTS = [['priority', 'Priority'], ['date', 'Date (soonest)'], ['cost-desc', 'Cost (highest)'], ['cost-asc', 'Cost (lowest)'], ['status', 'Status'], ['title', 'Name A–Z'], ['category', 'Category'], ['added', 'Recently added']];
+function viewList(type) {
+  if (!TYPES[type]) type = 'home';
+  const T = TYPES[type];
+  setHeader(T.name, { actions: [['＋ Add', `newItem('${type}')`]] });
+  const all = S.items.filter(i => i.type === type);
+  main.innerHTML = `
+    <input type="search" placeholder="Search ${esc(T.name.toLowerCase())}…" value="${esc(ui.q)}" oninput="ui.q=this.value;listItems('${type}')">
+    <div class="row mt"><select onchange="ui.status=this.value;saveUi();listItems('${type}')" aria-label="Status">${opts([['Active', 'All active'], ['All', 'Everything'], ...STATUSES], ui.status)}</select>
+      <select onchange="ui.sort=this.value;saveUi();listItems('${type}')" aria-label="Sort">${opts(SORTS, ui.sort)}</select></div>
+    <div class="chips mt">${[['All', 'All priorities'], ['1', 'High'], ['2', 'Medium'], ['3', 'Low']].map(([v, l]) => `<button class="chip ${String(ui.pri) === v ? 'on' : ''}" onclick="ui.pri='${v}';saveUi();viewList('${type}')">${l}</button>`).join('')}</div>
+    <div id="ilist" class="mt"></div>
+    ${!all.length ? `<div class="empty">${T.icon}<br>No ${esc(T.name.toLowerCase())} yet.<br><button class="btn primary mt" onclick="newItem('${type}')">＋ Add a ${esc(T.one)}</button></div>` : ''}`;
+  listItems(type);
+}
+function listItems(type) {
+  const q = ui.q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let list = S.items.filter(i => i.type === type
+    && (ui.status === 'All' || (ui.status === 'Active' ? !['Done', 'Dropped'].includes(i.status) : i.status === ui.status))
+    && (ui.pri === 'All' || String(i.priority) === String(ui.pri))
+    && q.every(w => [i.title, i.category, i.notes, i.status, i.area, i.who, i.dest, i.account, PRI[i.priority], ...i.lines.map(l => l.label), ...i.milestones.map(m => m.text)].join(' ').toLowerCase().includes(w)));
+  const d = i => i.start || i.end || '9999';
+  const s = { priority: (a, b) => a.priority - b.priority || d(a).localeCompare(d(b)), date: (a, b) => d(a).localeCompare(d(b)) || a.priority - b.priority,
+    'cost-desc': (a, b) => estOf(b) - estOf(a), 'cost-asc': (a, b) => estOf(a) - estOf(b), status: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.priority - b.priority,
+    title: (a, b) => a.title.localeCompare(b.title), category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.priority - b.priority, added: (a, b) => b.added.localeCompare(a.added) };
+  list.sort(s[ui.sort] || s.priority);
+  const tot = list.reduce((t, i) => t + estOf(i), 0);
+  const el = $('#ilist'); if (!el) return;
+  if (!S.items.some(i => i.type === type)) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="muted small mb">${list.length} shown · ${TYPES[type].est.replace(' (£)', '').toLowerCase()} ${money(tot) || '£0'}</div>` + (list.map(itemCard).join('') || '<div class="empty">Nothing matches.</div>');
+}
+
+/* ================= ITEM ================= */
+function viewItem(id) {
+  const i = I(id); if (!i) { go('overview'); return; }
+  const T = TYPES[i.type], e = estOf(i), p = progress(i);
+  setHeader(T.icon + ' ' + i.title, { back: true, actions: [['Edit', `go('edit/${i.id}')`]] });
+  const ex = T.extra.filter(([k]) => i[k] !== '' && i[k] != null).map(([k, l, , t]) => `<div>${esc(l.replace(' (£)', ''))}</div><div>${t === 'number' ? money(i[k]) : esc(i[k])}</div>`).join('');
+  main.innerHTML = `
+  <div class="card pc t-${i.type}" style="cursor:default">
+    <h2>${esc(i.title)}</h2>
+    <div>${priBadge(i.priority)} ${stBadge(i.status)} ${i.category ? `<span class="muted small">${esc(i.category)}</span>` : ''}</div>
+    <div class="res mt">
+      ${i.start ? `<div>${T.start}</div><div>${fmtD(i.start)}</div>` : ''}${i.end ? `<div>${T.end}</div><div>${fmtD(i.end)}</div>` : ''}
+      ${i.start && i.end ? `<div>Length</div><div>${Math.round((parseDay(i.end) - parseDay(i.start)) / 864e5) + 1} days</div>` : ''}
+      <div>${T.est.replace(' (£)', '')}</div><div>${money2(e) || '–'}</div>
+      <div>${T.act.replace(' (£)', '')}</div><div>${money2(i.actual) || '£0.00'}</div>
+      ${i.type !== 'money' && e ? `<div>${num(i.actual) > e ? 'Over estimate by' : 'Still to pay'}</div><div class="${num(i.actual) > e ? 'over' : ''}">${money2(Math.abs(e - num(i.actual)))}</div>` : ''}
+      ${ex}
+    </div>
+    ${p !== null ? `<div class="bar"><span style="width:${Math.round(p * 100)}%;background:${T.color}"></span></div>` : ''}
+  </div>
+  <div class="card"><h3>Priority &amp; status</h3>
+    <div class="chips wrap">${[1, 2, 3].map(n => `<button class="chip ${i.priority === n ? 'on' : ''}" onclick="quick('${i.id}','priority',${n})">${PRI[n]}</button>`).join('')}</div>
+    <div class="chips wrap">${STATUSES.map(s => `<button class="chip ${i.status === s ? 'on' : ''}" data-s="${esc(s)}" onclick="quick('${i.id}','status',this.dataset.s)">${esc(s)}</button>`).join('')}</div>
+    ${i.type === 'money' ? `<div class="row mt"><input id="addAmt" type="number" step="0.01" inputmode="decimal" placeholder="Add to amount achieved (£)"><button class="btn primary nf" onclick="addAmt('${i.id}')">＋ Add</button></div>` : ''}
+  </div>
+  ${i.lines.length ? `<div class="card"><h3>Cost breakdown</h3><table>${i.lines.map(l => `<tr><td>${esc(l.label)}</td><td class="num">${money2(l.amount)}</td></tr>`).join('')}<tr><th>Total</th><th class="num">${money2(e)}</th></tr></table></div>` : ''}
+  <div class="card"><h3>Timeline &amp; steps ${i.milestones.length ? `(${i.milestones.filter(m => m.done).length}/${i.milestones.length})` : ''}</h3>
+    ${i.milestones.slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(m => `<div class="ms ${m.done ? 'done' : ''}"><input type="checkbox" ${m.done ? 'checked' : ''} onchange="tickMs('${i.id}','${m.id}')">
+      <div class="tx">${esc(m.text)}</div><div class="muted small nf ${!m.done && m.date && m.date < isoDay(new Date()) ? 'over' : ''}">${fmtD(m.date)}</div></div>`).join('') || '<p class="muted">No steps yet – add them with Edit (e.g. get quotes, book flights, open account).</p>'}
+  </div>
+  ${i.notes ? `<div class="card"><h3>Notes</h3><div style="white-space:pre-wrap">${esc(i.notes)}</div></div>` : ''}
+  <div class="grid2"><button class="btn" onclick="dupItem('${i.id}')">📄 Duplicate</button><button class="btn" onclick="shareItem('${i.id}')">📤 Share</button></div>
+  <button class="btn danger block mt" onclick="delItem('${i.id}')">🗑 Delete</button>
+  <p class="muted small center">Added ${fmtD(i.added.slice(0, 10))} · updated ${fmtD(i.updated.slice(0, 10))}</p>`;
+}
+function touch(i) { i.updated = nowIso(); save(); }
+function quick(id, k, v) { const i = I(id); i[k] = v; if (k === 'status' && v === 'Done' && i.type === 'money' && !num(i.actual)) {} touch(i); viewItem(id); }
+function addAmt(id) { const v = parseFloat($('#addAmt').value); if (isNaN(v)) return; const i = I(id); i.actual = Math.round((num(i.actual) + v) * 100) / 100; if (num(i.actual) >= estOf(i) && estOf(i)) { i.status = 'Done'; toast('🎉 Target reached!'); } touch(i); viewItem(id); }
+function tickMs(id, mid) { const i = I(id), m = i.milestones.find(x => x.id === mid); m.done = !m.done; touch(i); viewItem(id); }
+function dupItem(id) { const i = I(id), t = nowIso(); const c = fixItem(JSON.parse(JSON.stringify(i))); Object.assign(c, { id: uid(), title: i.title + ' (copy)', added: t, updated: t, actual: '', status: 'Idea' }); c.milestones.forEach(m => { m.id = uid(); m.done = false; }); S.items.push(c); save(); go('edit/' + c.id); }
+function delItem(id) { const i = I(id); if (!confirm(`Delete "${i.title}"?`)) return; S.items = S.items.filter(x => x.id !== id); save(); toast('Deleted'); location.replace('#list/' + i.type); }
+function itemText(i) {
+  const T = TYPES[i.type], L = [T.icon + ' ' + i.title, `${PRI[i.priority]} priority · ${i.status}`, dateRange(i)];
+  T.extra.forEach(([k, l, , t]) => { if (i[k]) L.push(l.replace(' (£)', '') + ': ' + (t === 'number' ? money(i[k]) : i[k])); });
+  L.push(T.est.replace(' (£)', '') + ': ' + (money2(estOf(i)) || '–'), T.act.replace(' (£)', '') + ': ' + (money2(i.actual) || '£0.00'));
+  if (i.lines.length) { L.push('', 'Costs:'); i.lines.forEach(l => L.push(`• ${l.label}: ${money2(l.amount)}`)); }
+  if (i.milestones.length) { L.push('', 'Steps:'); i.milestones.forEach(m => L.push(`${m.done ? '☑' : '☐'} ${m.text}${m.date ? ' – ' + fmtD(m.date) : ''}`)); }
+  if (i.notes) L.push('', i.notes);
+  return L.join('\n');
+}
+function shareItem(id) { const i = I(id); shareText(i.title, itemText(i)); }
+
+/* ================= EDIT ================= */
+function viewEdit(arg) {
+  const isNew = arg && arg.startsWith('new-');
+  const i = isNew ? (draft && draft.type === arg.slice(4) ? draft : (draft = fixItem({ type: arg.slice(4) }))) : I(arg);
+  if (!i || !TYPES[i.type]) { go('overview'); return; }
+  const T = TYPES[i.type];
+  setHeader(isNew ? 'New ' + T.one : 'Edit', { back: true, actions: [['Save', 'saveEdit()']] });
+  const catList = uniq([...T.cats, ...S.items.filter(x => x.type === i.type).map(x => x.category).filter(Boolean)]);
+  main.innerHTML = `<form onsubmit="event.preventDefault();saveEdit()">
+  <div class="card">
+    <label for="f_title">${T.icon} Name *</label><input id="f_title" value="${esc(i.title)}" required placeholder="${i.type === 'home' ? 'e.g. New kitchen worktops' : i.type === 'money' ? 'e.g. Max out ISA allowance' : 'e.g. Italian lakes in June'}">
+    <div class="grid2">
+      <div><label for="f_pri">Priority</label><select id="f_pri">${opts([[1, 'High'], [2, 'Medium'], [3, 'Low']], i.priority)}</select></div>
+      <div><label for="f_st">Status</label><select id="f_st">${opts(STATUSES, i.status)}</select></div>
+    </div>
+    <label for="f_cat">Category</label><input id="f_cat" list="dlCat" value="${esc(i.category)}"><datalist id="dlCat">${catList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${T.extra.map(([k, l, ph, t]) => `<label for="x_${k}">${esc(l)}</label><input id="x_${k}" ${t === 'number' ? 'type="number" step="0.01" inputmode="decimal"' : ''} value="${esc(i[k] ?? '')}" placeholder="${esc(ph)}">`).join('')}
+  </div>
+  <div class="card"><h3>Timeline</h3>
+    <div class="grid2"><div><label for="f_start">${T.start}</label><input id="f_start" type="date" value="${esc(i.start)}"></div>
+      <div><label for="f_end">${T.end}</label><input id="f_end" type="date" value="${esc(i.end)}"></div></div>
+    <label>Steps / milestones</label>
+    <div class="lines" id="msRows">${i.milestones.map(msRow).join('')}</div>
+    <button type="button" class="btn sm" onclick="$('#msRows').insertAdjacentHTML('beforeend',msRow({}))">＋ Add step</button>
+    <p class="hint">${i.type === 'home' ? 'e.g. Get 3 quotes, choose supplier, work starts, sign off.' : i.type === 'money' ? 'e.g. Open account, set up standing order, review in July.' : 'e.g. Book flights, book hotel, travel insurance, pay balance.'}</p>
+  </div>
+  <div class="card"><h3>Money</h3>
+    <div class="grid2"><div><label for="f_est">${T.est}</label><input id="f_est" type="number" step="0.01" inputmode="decimal" value="${esc(i.estimate)}" ${i.lines.length ? 'disabled' : ''}></div>
+      <div><label for="f_act">${T.act}</label><input id="f_act" type="number" step="0.01" inputmode="decimal" value="${esc(i.actual)}"></div></div>
+    ${i.type !== 'money' ? `<label>Cost breakdown (optional – adds up the estimate for you)</label>
+    <div class="lines" id="lnRows">${i.lines.map(lnRow).join('')}</div>
+    <button type="button" class="btn sm" onclick="$('#lnRows').insertAdjacentHTML('beforeend',lnRow({}));lnSum()">＋ Add cost line</button>` : ''}
+  </div>
+  <div class="card"><label for="f_notes" style="margin-top:0">Notes</label><textarea id="f_notes">${esc(i.notes)}</textarea></div>
+  <button class="btn primary block" type="submit">💾 Save</button></form>`;
+  if (isNew) setTimeout(() => $('#f_title').focus(), 50);
+}
+const msRow = m => `<div class="row" data-id="${esc(m.id || uid())}" data-done="${m.done ? 1 : ''}"><input class="ms-t" value="${esc(m.text || '')}" placeholder="Step"><input class="ms-d nf" type="date" style="width:150px" value="${esc(m.date || '')}"><button type="button" class="x" onclick="this.parentNode.remove()">✕</button></div>`;
+const lnRow = l => `<div class="row"><input class="ln-l" value="${esc(l.label || '')}" placeholder="e.g. Flights"><input class="ln-a nf" type="number" step="0.01" inputmode="decimal" style="width:110px" value="${esc(l.amount ?? '')}" placeholder="£" oninput="lnSum()"><button type="button" class="x" onclick="this.parentNode.remove();lnSum()">✕</button></div>`;
+function lnSum() {
+  const rows = [...document.querySelectorAll('#lnRows .row')], f = $('#f_est');
+  if (!rows.length) { f.disabled = false; return; }
+  f.disabled = true; f.value = rows.reduce((t, r) => t + num(r.querySelector('.ln-a').value), 0).toFixed(2);
+}
+function saveEdit() {
+  const arg = decodeURIComponent(location.hash.slice(1)).split('/')[1], isNew = arg.startsWith('new-');
+  const i = isNew ? draft : I(arg); if (!i) return;
+  const title = $('#f_title').value.trim(); if (!title) { toast('Please give it a name'); $('#f_title').focus(); return; }
+  const T = TYPES[i.type];
+  Object.assign(i, { title, priority: +$('#f_pri').value, status: $('#f_st').value, category: $('#f_cat').value.trim(), start: $('#f_start').value, end: $('#f_end').value,
+    actual: $('#f_act').value === '' ? '' : +$('#f_act').value, notes: $('#f_notes').value.trim(), updated: nowIso(),
+    milestones: [...document.querySelectorAll('#msRows .row')].map(r => ({ id: r.dataset.id, text: r.querySelector('.ms-t').value.trim(), date: r.querySelector('.ms-d').value, done: !!r.dataset.done })).filter(m => m.text),
+    lines: [...document.querySelectorAll('#lnRows .row')].map(r => ({ label: r.querySelector('.ln-l').value.trim(), amount: r.querySelector('.ln-a').value === '' ? 0 : +r.querySelector('.ln-a').value })).filter(l => l.label || l.amount) });
+  i.estimate = i.lines.length ? i.lines.reduce((t, l) => t + l.amount, 0) : ($('#f_est').value === '' ? '' : +$('#f_est').value);
+  T.extra.forEach(([k, , , t]) => { const v = $('#x_' + k).value.trim(); i[k] = t === 'number' ? (v === '' ? '' : +v) : v; });
+  if (i.start && i.end && i.end < i.start) { toast(`${T.end} is before ${T.start.toLowerCase()} – please check the dates`); return; }
+  if (isNew) { i.added = i.updated; S.items.push(i); draft = null; }
+  save(); toast('Saved'); location.replace('#item/' + i.id);
+}
+
+/* ================= TIMELINE ================= */
+function viewTimeline() {
+  setHeader(YEAR + ' timeline', { actions: [['＋ Add', 'addMenu()']] });
+  const y0 = new Date(YEAR, 0, 1), y1 = new Date(YEAR + 1, 0, 1), span = y1 - y0;
+  const pos = d => Math.max(0, Math.min(1, (parseDay(d) - y0) / span)) * 100;
+  const f = ui.tlType;
+  let list = S.items.filter(i => active(i) && (f === 'all' || i.type === f));
+  const sched = list.filter(i => i.start || i.end).sort((a, b) => (a.start || a.end).localeCompare(b.start || b.end) || a.priority - b.priority);
+  const unsched = list.filter(i => !i.start && !i.end).sort((a, b) => a.priority - b.priority);
+  const now = new Date(), todayPos = now >= y0 && now < y1 ? (now - y0) / span * 100 : null;
+  main.innerHTML = `
+    <div class="seg">${[['all', 'All'], ...Object.entries(TYPES).map(([k, T]) => [k, T.icon + ' ' + T.name.split(' ')[0]])].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" onclick="ui.tlType='${k}';saveUi();viewTimeline()">${l}</button>`).join('')}</div>
+    <div class="card tl">
+      <div class="tl-months">${MONTHS.map(m => `<div>${m[0]}${m.slice(1, 3)}</div>`).join('')}</div>
+      <div style="position:relative">
+        <div class="tl-grid">${MONTHS.map(() => '<div></div>').join('')}</div>
+        ${todayPos !== null ? `<div class="tl-today" style="left:${todayPos}%"></div>` : ''}
+        ${sched.map(i => {
+          const s = i.start || i.end, e = i.end || i.start, a = pos(s), b = pos(e) + (100 / 365);
+          const outside = parseDay(e) < y0 || parseDay(s) >= y1;
+          return `<div class="tl-row" onclick="go('item/${i.id}')">
+            <div class="tl-name">${priBadge(i.priority)} ${esc(i.title)} <span class="muted small">${esc(dateRange(i))}${outside ? ' (outside ' + YEAR + ')' : ''}</span></div>
+            <div class="tl-track"><div class="tl-bar" style="left:${a}%;width:${Math.max(1.6, b - a)}%;background:${TYPES[i.type].color};opacity:${i.status === 'Done' ? .4 : 1}"></div>
+            ${i.milestones.filter(m => m.date).map(m => `<span class="tl-dot" title="${esc(m.text)}" style="left:${pos(m.date)}%;background:${m.done ? 'var(--lo)' : 'var(--ink)'}"></span>`).join('')}</div></div>`;
+        }).join('') || '<div class="empty">Nothing with dates yet.</div>'}
+      </div>
+      <div class="legend">${Object.values(TYPES).map(T => `<span style="--c:${T.color}">${T.name}</span>`).join('')}<span style="--c:var(--ink)">Step</span><span style="--c:var(--hi)">Today</span></div>
+    </div>
+    ${unsched.length ? `<div class="card"><h3>Not scheduled yet (${unsched.length})</h3><table>${unsched.map(i => `<tr onclick="go('item/${i.id}')" style="cursor:pointer"><td>${TYPES[i.type].icon} ${esc(i.title)}</td><td class="nf">${priBadge(i.priority)}</td><td class="num">${money(estOf(i))}</td></tr>`).join('')}</table></div>` : ''}
+    <div class="card"><h3>Month by month</h3>${MONTHS.map((m, k) => {
+      const ms = isoDay(new Date(YEAR, k, 1)), me = isoDay(new Date(YEAR, k + 1, 0));
+      const items = sched.filter(i => (i.start || i.end) <= me && (i.end || i.start) >= ms);
+      const steps = list.flatMap(i => i.milestones.filter(x => x.date && x.date >= ms && x.date <= me).map(x => [x, i]));
+      if (!items.length && !steps.length) return '';
+      return `<div style="margin-bottom:10px"><b>${new Date(YEAR, k, 1).toLocaleDateString('en-GB', { month: 'long' })}</b>
+        ${items.map(i => `<div class="small" onclick="go('item/${i.id}')" style="cursor:pointer">${TYPES[i.type].icon} ${esc(i.title)} <span class="muted">${esc(dateRange(i))}</span></div>`).join('')}
+        ${steps.map(([x, i]) => `<div class="small muted" onclick="go('item/${i.id}')" style="cursor:pointer">${x.done ? '☑' : '☐'} ${fmtD(x.date)} – ${esc(x.text)} (${esc(i.title)})</div>`).join('')}</div>`;
+    }).join('') || '<p class="muted">Add dates to your plans to see them here.</p>'}</div>
+    <button class="btn block" onclick="shareText('${YEAR} plans', planText())">📤 Share the year's plan</button>`;
+}
+function planText() {
+  const L = [YEAR + ' PLANS'];
+  Object.entries(TYPES).forEach(([k, T]) => {
+    const list = S.items.filter(i => i.type === k && active(i)).sort((a, b) => a.priority - b.priority || (a.start || a.end || '9').localeCompare(b.start || b.end || '9'));
+    if (!list.length) return;
+    L.push('', T.icon + ' ' + T.name.toUpperCase() + ' – ' + money(list.reduce((t, i) => t + estOf(i), 0)));
+    list.forEach(i => L.push(`• [${PRI[i.priority]}] ${i.title} – ${dateRange(i)} – ${money(estOf(i)) || 'no estimate'} (${i.status})`));
+  });
+  return L.join('\n');
+}
+
+/* ================= DATA ================= */
+function viewData() {
+  setHeader('Data & settings');
+  const lb = S.meta.lastBackup, stale = S.items.length && (!lb || Date.now() - new Date(lb) > 14 * 864e5);
+  main.innerHTML = `
+  ${stale ? `<div class="banner">💾 ${lb ? 'Last backup ' + fmtD(lb.slice(0, 10)) + '.' : 'No backup yet.'} Your plans live only on this phone – download a backup now and then.</div>` : ''}
+  <div class="card"><h3>Back up &amp; restore</h3>
+    <button class="btn primary block" onclick="backup()">⬇️ Download backup (.json)</button>
+    ${navigator.canShare ? `<button class="btn block mt" onclick="backup(true)">📤 Share backup (Drive, email…)</button>` : ''}
+    <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
+  <div class="card"><h3>Export</h3><div class="grid2">
+    <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
+    <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
+    <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
+  <div class="card"><h3>Settings</h3>
+    <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
+    <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
+  <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · stored privately on this phone</p>`;
+}
+async function backup(share) {
+  S.meta.lastBackup = nowIso(); save();
+  const name = '2027-plans-backup-' + isoDay(new Date()) + '.json', txt = JSON.stringify(Object.assign({ app: 'plan2027', appVersion: VERSION, exported: nowIso() }, S), null, 1);
+  if (share) { const file = new File([txt], name, { type: 'application/json' }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); viewData(); return; } catch (e) { if (e.name === 'AbortError') return; } } }
+  download(name, txt, 'application/json'); toast('Backup downloaded'); viewData();
+}
+function restoreFile(file) {
+  if (!file) return; const rd = new FileReader();
+  rd.onload = () => {
+    let j; try { j = JSON.parse(rd.result); if (!Array.isArray(j.items)) throw 0; } catch (e) { toast('That is not a 2027 backup file'); return; }
+    openModal(`<h3>Restore backup</h3><p>${j.items.length} plans${j.exported ? ', made ' + fmtD(j.exported.slice(0, 10)) : ''}.</p><div class="menu-list">
+      <button id="rM">🔀 <b>Merge</b><div class="muted">Add to what is here; newer copies win</div></button>
+      <button id="rR" style="color:var(--danger)">♻️ <b>Replace everything</b></button></div>`);
+    $('#rR').onclick = () => { if (!confirm('Replace ALL plans with the backup?')) return; const { app, appVersion, exported, ...d } = j; S = normalise(d); save(); closeModal(); toast('Restored'); go('overview'); render(); };
+    $('#rM').onclick = () => { let a = 0, u = 0; normalise(j).items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
+  };
+  rd.readAsText(file);
+}
+function exportCsv() {
+  const rows = [['Type', 'Name', 'Priority', 'Status', 'Category', 'Start / depart', 'End / deadline / return', 'Estimate / target (£)', 'Spent / achieved (£)', 'Room/area', 'Contractor / who', 'Destination', 'Account', 'Monthly (£)', 'Cost breakdown', 'Steps', 'Notes']];
+  S.items.slice().sort((a, b) => a.type.localeCompare(b.type) || a.priority - b.priority).forEach(i => rows.push([TYPES[i.type].name, i.title, PRI[i.priority], i.status, i.category, i.start, i.end,
+    estOf(i) ? estOf(i).toFixed(2) : '', i.actual === '' ? '' : (+i.actual).toFixed(2), i.area || '', i.who || '', i.dest || '', i.account || '', i.monthly || '',
+    i.lines.map(l => `${l.label}: ${(+l.amount).toFixed(2)}`).join('\n'), i.milestones.map(m => `${m.done ? '[x]' : '[ ]'} ${m.text}${m.date ? ' (' + m.date + ')' : ''}`).join('\n'), i.notes]));
+  download(YEAR + '-plans-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
+function exportSteps() {
+  const rows = [['Date', 'Step', 'Done', 'Plan', 'Type', 'Priority']];
+  S.items.flatMap(i => i.milestones.map(m => [m.date, m.text, m.done ? 'yes' : '', i.title, TYPES[i.type].name, PRI[i.priority]])).sort((a, b) => (a[0] || '9').localeCompare(b[0] || '9')).forEach(r => rows.push(r));
+  download(YEAR + '-steps-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
+function wipe() { if (!confirm('Delete ALL plans from this phone?') || !confirm('Really? Make sure you have a backup.')) return; S = blank(); save(); go('overview'); render(); }
+
+render();
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
