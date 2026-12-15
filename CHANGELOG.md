@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15.5
+- Checkout now puts the bought items into the Inventory as well as History: each item is given a place (fridge, freezer, dry store, wine rack) or "Don't add", and your choice is remembered per item
+- Items already in the inventory in the same place are topped up (quantity and value) instead of duplicated
+
 ## 2026-12-15.3
 - Your own list of shops (starts with B&M, Tesco, Aldi, Lidl, Amazon, Waitrose, Poundland, Sainsbury's): add, delete and reorder under "Edit shops"
 - Shop buttons on the shopping list show only that shop's items (with counts, plus a "No shop" button); the basket total and checkout follow the chosen shop

@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.4';
+const VERSION = '2026-12-15.5';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1140,7 +1140,19 @@ function shopText() {
   return out;
 }
 function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing left to buy'); return; } shareText('Shopping list', shopText()); }
-/* --- checkout → journal + history --- */
+/* --- checkout → journal + history + inventory --- */
+const num0 = v => v === '' || v == null || isNaN(v) ? 0 : +v;
+function invLocFor(i) {
+  const L = S.settings.locations, mem = (S.settings.invLoc || {})[i.text.toLowerCase()];
+  if (mem === '-' || L.includes(mem)) return mem;
+  const pick = want => L.find(l => l.toLowerCase() === want.toLowerCase());
+  let g;
+  if (i.category === 'Frozen') g = pick('Freezer');
+  else if (/wine|rioja|merlot|prosecco|champagne|claret|shiraz|malbec|sauvignon|chardonnay|pinot/i.test(i.text)) g = pick('Wine rack');
+  else if (/Meat|Dairy/.test(i.category) || (i.category === 'Fruit & veg' && !/potato|onion|banana|garlic|apple|orange|lemon|lime|squash|swede/i.test(i.text))) g = pick('Fridge');
+  else if (/Household|Toiletries/.test(i.category)) g = '-';
+  return g || pick('Dry store') || L[0] || '-';
+}
 function checkout() {
   const basket = shopVisible().filter(i => i.done); if (!basket.length) return;
   const cnt = {}; basket.forEach(i => { if (i.shop) cnt[i.shop] = (cnt[i.shop] || 0) + 1; });
@@ -1154,7 +1166,11 @@ function checkout() {
       <tr><th>Total · ${basket.length} item${basket.length === 1 ? '' : 's'}</th><th style="text-align:right">${money(total)}</th></tr></table>
       ${unpriced ? `<p class="hint">⚠️ ${unpriced} item${unpriced === 1 ? ' has' : 's have'} no price and count as £0 – tap Cancel and add prices if you want them included.</p>` : ''}</div>
     <label for="co_actual">Actual amount paid (optional – e.g. from the receipt)</label><input id="co_actual" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(total || 0).toFixed(2)}">
-    <label style="display:flex;gap:10px;align-items:center;font-size:.95rem;color:var(--ink)"><input type="checkbox" id="co_inv" style="width:22px;height:22px"> Also add these items to the inventory</label>
+    <div class="card mt"><div class="row between"><h3 style="margin:0">🧊 Into the inventory</h3>
+      <button class="btn sm nf" type="button" onclick="document.querySelectorAll('#coInv select').forEach(x=>x.value='-')">None</button></div>
+      <p class="hint">Choose where each item goes, or “Don't add” (e.g. household items). It remembers your choice for next time.</p>
+      <div id="coInv">${basket.map((i, k) => `<div class="row" style="padding:5px 0;border-bottom:1px dashed var(--line)"><div style="min-width:0;font-size:.9rem">${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}</div>
+        <select class="nf" style="width:130px;padding:6px" data-k="${k}">${opts([...S.settings.locations.map(l => [l, locIcon(l) + ' ' + l]), ['-', "✕ Don't add"]], invLocFor(i))}</select></div>`).join('')}</div></div>
     <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="coGo">✓ Complete checkout</button></div>`);
   $('#coGo').onclick = () => {
     const shopV = $('#co_shop').value.trim() || 'Unknown shop', date = $('#co_date').value || isoDay(new Date()), actual = $('#co_actual').value;
@@ -1162,11 +1178,17 @@ function checkout() {
     const items = basket.map(i => ({ id: uid(), text: i.text, shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
     S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
     S.history.push(...items);
-    if ($('#co_inv').checked) items.forEach(i => S.inventory.push(fixInv({ name: i.text, qty: i.qty, price: i.price === '' ? '' : Math.round(lineCost(i) * 100) / 100, bought: date,
-      loc: i.category === 'Frozen' ? 'Freezer' : /Meat|Dairy|Fruit/.test(i.category) ? 'Fridge' : /wine|rioja|merlot|prosecco|champagne/i.test(i.text) ? 'Wine rack' : 'Dry store' })));
+    let nInv = 0; S.settings.invLoc = S.settings.invLoc || {};
+    document.querySelectorAll('#coInv select').forEach(sel => {
+      const i = items[+sel.dataset.k], loc = sel.value; S.settings.invLoc[i.text.toLowerCase()] = loc;
+      if (loc === '-') return; nInv++;
+      const ex = S.inventory.find(x => x.loc === loc && x.name.toLowerCase() === i.text.toLowerCase());
+      if (ex) { ex.qty = Math.round((num0(ex.qty) + num0(i.qty)) * 100) / 100; if (i.price !== '') ex.price = Math.round((num0(ex.price) + lineCost(i)) * 100) / 100; ex.bought = date; ex.updated = Date.now(); }
+      else S.inventory.push(fixInv({ name: i.text, qty: i.qty, price: i.price === '' ? '' : Math.round(lineCost(i) * 100) / 100, bought: date, loc }));
+    });
     const ids = new Set(basket.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id));
     S.settings.lastShop = shopV; save(); closeModal(); stockBadge();
-    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}`);
+    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}${nInv ? ` · ${nInv} item${nInv === 1 ? '' : 's'} added to inventory` : ''}`, 3500);
   };
 }
 const JRN_SORTS = [['date-desc', 'Newest first'], ['date-asc', 'Oldest first'], ['total-desc', 'Biggest spend'], ['total-asc', 'Smallest spend'], ['shop', 'Shop A–Z'], ['count', 'Most items']];
