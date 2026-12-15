@@ -1,5 +1,10 @@
 # 2027 – changelog
 
+## 2026-12-15.4
+- New Weight tab for Simon and Helen: date, who, weight (kg or stones & pounds) with BMI worked out from each person's height
+- Line graph at the top with buttons for Simon/Helen weight and BMI and time range (1 month to all), healthy BMI band and tap-to-read values
+- Latest weight, BMI band and 30-day / since-start change for each person; list with filter, sort and change since previous weigh-in; CSV export; included in backup
+
 ## 2026-12-15.3
 - Tags on every home, finance and holiday plan (comma separated, tap existing tags to reuse) alongside the category
 - Lists can be filtered by category and tag (plus status and priority), searched including #tags, and sorted by tag or category with group headings; "Clear filters" button

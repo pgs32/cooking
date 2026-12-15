@@ -22,8 +22,8 @@ header button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius
 header .back{font-size:1.3rem;padding:4px 12px}
 main{padding:12px 12px calc(86px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
-nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.6rem;font-weight:600;min-width:0}
-nav.tabs a span{display:block;font-size:1.3rem;line-height:1.25;filter:grayscale(.6);opacity:.75}
+nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.56rem;letter-spacing:-.1px;font-weight:600;min-width:0}
+nav.tabs a span{display:block;font-size:1.2rem;line-height:1.25;filter:grayscale(.6);opacity:.75}
 nav.tabs a.on{color:var(--acc)}nav.tabs a.on span{filter:none;opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
 h2{font-size:1.3rem;margin:4px 0 6px}
@@ -100,6 +100,15 @@ th{color:var(--acc2)}
 .empty{text-align:center;padding:30px 10px;color:var(--muted)}
 .hint{font-size:.78rem;color:var(--muted);margin-top:4px}
 .over{color:var(--hi)}
+.wchart{position:relative}
+.wchart canvas{width:100%;height:250px;display:block;touch-action:pan-y}
+.wtip{min-height:1.3em;font-size:.82rem;text-align:center;color:var(--ink);margin-top:4px}
+.chip.ser{border-width:2px}
+.chip.ser.off{background:#fff;opacity:.55;text-decoration:line-through}
+.wrow{display:flex;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.wrow:last-child{border:0}
+.wdot{width:10px;height:10px;border-radius:50%;flex:none}
+.bmi-u{color:#2f6f9a}.bmi-h{color:var(--money)}.bmi-o{color:var(--med)}.bmi-ob{color:var(--hi)}
 .bk{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
 .bk:last-child{border:0}
 .bk .ic{font-size:1.5rem;flex:none}
@@ -118,11 +127,12 @@ th{color:var(--acc2)}
   <a href="#list/holiday" data-tab="holiday"><span>✈️</span>Holidays</a>
   <a href="#timeline" data-tab="timeline"><span>🗓</span>Timeline</a>
   <a href="#books" data-tab="books"><span>📚</span>Books</a>
+  <a href="#weight" data-tab="weight"><span>⚖️</span>Weight</a>
   <a href="#data" data-tab="data"><span>💾</span>Data</a>
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.3';
+const VERSION = '2026-12-15.4';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -175,7 +185,7 @@ function openModal(html) { closeModal(); const bg = document.createElement('div'
 function closeModal() { const m = $('#modal'); if (m) m.remove(); }
 
 /* ---------- data ---------- */
-function blank() { return { version: 1, items: [], books: [], settings: { budget: '' }, meta: { created: nowIso(), lastBackup: null } }; }
+function blank() { return { version: 1, items: [], books: [], weights: [], settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
@@ -184,7 +194,7 @@ function fixItem(x) {
   i.priority = +i.priority || 2;
   return i;
 }
-function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.settings = Object.assign(b.settings, d.settings || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.weights = Array.isArray(d.weights) ? d.weights : []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
@@ -217,7 +227,7 @@ function render() {
   const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   closeModal();
-  ({ books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  ({ weight: viewWeight, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
   if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
 }
 window.addEventListener('hashchange', render);
@@ -543,14 +553,14 @@ function viewData() {
     <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
-    <button class="btn" onclick="exportBooks()">Books (.csv)</button>
+    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button>
     <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
     <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
     <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
   <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
-  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · stored privately on this phone</p>`;
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.weights.length} weigh-ins · stored privately on this phone</p>`;
 }
 async function backup(share) {
   S.meta.lastBackup = nowIso(); save();
@@ -567,6 +577,7 @@ function restoreFile(file) {
       <button id="rR" style="color:var(--danger)">♻️ <b>Replace everything</b></button></div>`);
     $('#rR').onclick = () => { if (!confirm('Replace ALL plans with the backup?')) return; const { app, appVersion, exported, ...d } = j; S = normalise(d); save(); closeModal(); toast('Restored'); go('overview'); render(); };
     $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
+      nj.weights.forEach(x => { if (!S.weights.some(w => w.id === x.id)) { S.weights.push(x); a++; } });
       nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
   };
   rd.readAsText(file);
@@ -658,6 +669,157 @@ function exportBooks() {
   const rows = [['Month', 'Format', 'Title', 'Author', 'Rating (out of 5)', 'Review']];
   S.books.slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(b => rows.push([monthName(b.month), b.format, b.title, b.author, b.rating || '', b.review]));
   download(YEAR + '-books-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
+
+/* ================= WEIGHT ================= */
+const PEOPLE = ['Simon', 'Helen'];
+const SERIES = [
+  { k: 'Simon-w', who: 'Simon', m: 'w', label: 'Simon weight', col: '#2f6f9a' },
+  { k: 'Simon-b', who: 'Simon', m: 'b', label: 'Simon BMI', col: '#2f6f9a', dash: true },
+  { k: 'Helen-w', who: 'Helen', m: 'w', label: 'Helen weight', col: '#b5532a' },
+  { k: 'Helen-b', who: 'Helen', m: 'b', label: 'Helen BMI', col: '#b5532a', dash: true }
+];
+const RANGES = [['1m', '1 month', 31], ['3m', '3 months', 92], ['6m', '6 months', 183], ['1y', '1 year', 366], ['all', 'All', 0]];
+const KG_LB = 2.20462262;
+const isSt = () => S.settings.wUnit === 'st';
+const bmiOf = (kg, who) => { const h = parseFloat(S.settings.heights[who]); return h > 0.5 && h < 2.6 && kg ? kg / (h * h) : null; };
+const bmiBand = b => b == null ? ['', ''] : b < 18.5 ? ['Underweight', 'bmi-u'] : b < 25 ? ['Healthy', 'bmi-h'] : b < 30 ? ['Overweight', 'bmi-o'] : ['Obese', 'bmi-ob'];
+const wVal = kg => isSt() ? kg * KG_LB / 14 : kg; // value in display unit (stones as decimal for the graph)
+function fmtW(kg) {
+  if (kg == null || isNaN(kg)) return '–';
+  if (!isSt()) return (Math.round(kg * 10) / 10).toFixed(1) + ' kg';
+  const lb = kg * KG_LB; let st = Math.floor(lb / 14), r = Math.round((lb - st * 14) * 10) / 10; if (r >= 14) { st++; r = 0; }
+  return `${st} st ${r % 1 ? r.toFixed(1) : r} lb`;
+}
+function fmtDelta(kg) { if (!kg) return '±0'; const s = kg > 0 ? '+' : '−', a = Math.abs(kg); return s + (isSt() ? (Math.round(a * KG_LB * 10) / 10) + ' lb' : (Math.round(a * 10) / 10) + ' kg'); }
+const wSorted = who => S.weights.filter(w => !who || w.who === who).sort((a, b) => a.date.localeCompare(b.date) || (a.added || '').localeCompare(b.added || ''));
+function viewWeight() {
+  setHeader('Weight', { actions: [['＋ Add', 'weightModal()']] });
+  ui.wSer = ui.wSer || ['Simon-w', 'Helen-w']; ui.wRange = ui.wRange || '6m';
+  const hs = S.settings.heights;
+  const card = who => {
+    const list = wSorted(who), last = list[list.length - 1], first = list[0];
+    if (!last) return `<div class="card" style="margin:0;padding:10px"><b>${who}</b><div class="muted small">No weigh-ins yet</div></div>`;
+    const b = bmiOf(last.kg, who), [band, cls] = bmiBand(b);
+    const monthAgo = isoDay(new Date(Date.now() - 30 * 864e5)), prev = list.filter(w => w.date <= monthAgo).pop();
+    return `<div class="card" style="margin:0;padding:10px"><div class="row between"><b>${who}</b><span class="muted small nf">${fmtD(last.date)}</span></div>
+      <div style="font-size:1.2rem;font-weight:700">${fmtW(last.kg)}</div>
+      <div class="small">BMI <b>${b ? b.toFixed(1) : '–'}</b> <span class="${cls}">${band}</span></div>
+      <div class="muted small">${prev ? '30 days ' + fmtDelta(last.kg - prev.kg) + ' · ' : ''}since start ${fmtDelta(last.kg - first.kg)}</div></div>`;
+  };
+  main.innerHTML = `
+    <div class="card"><div class="wchart"><canvas id="wc"></canvas></div><div class="wtip" id="wtip">Tap the graph to see a reading</div>
+      <div class="chips wrap mt">${SERIES.map(x => `<button class="chip ser ${ui.wSer.includes(x.k) ? '' : 'off'}" style="border-color:${x.col};${ui.wSer.includes(x.k) ? `background:${x.col};color:#fff` : ''}" onclick="toggleSer('${x.k}')">${x.dash ? '┄ ' : '━ '}${x.label}</button>`).join('')}</div>
+      <div class="seg mt" style="margin-bottom:0">${RANGES.map(([k, l]) => `<button class="${ui.wRange === k ? 'on' : ''}" onclick="ui.wRange='${k}';saveUi();drawWeight()">${l}</button>`).join('')}</div></div>
+    <div class="grid2 mb">${PEOPLE.map(card).join('')}</div>
+    <div class="card"><div class="row between"><h3 style="margin:0">Heights &amp; units</h3><button class="btn sm nf" onclick="ui.wSet=!ui.wSet;saveUi();viewWeight()">${ui.wSet || !hs.Simon || !hs.Helen ? 'Hide' : 'Edit'}</button></div>
+      ${ui.wSet || !hs.Simon || !hs.Helen ? `<div class="grid2">${PEOPLE.map(p => `<div><label for="h_${p}">${p}'s height (metres)</label><input id="h_${p}" type="number" step="0.01" min="0.5" max="2.5" inputmode="decimal" placeholder="e.g. 1.78" value="${esc(hs[p])}"></div>`).join('')}</div>
+        <label for="w_unit">Show weights in</label><select id="w_unit">${opts([['kg', 'Kilograms (kg)'], ['st', 'Stones & pounds']], S.settings.wUnit)}</select>
+        <button class="btn primary block mt" onclick="saveHeights()">Save</button><p class="hint">BMI = weight (kg) ÷ height (m)². Healthy range is 18.5–24.9.</p>`
+      : `<div class="muted small">${PEOPLE.map(p => `${p} ${hs[p]} m`).join(' · ')} · ${isSt() ? 'stones & pounds' : 'kg'}</div>`}</div>
+    <div class="row"><select onchange="ui.wWho=this.value;saveUi();listWeights()" aria-label="Who">${opts([['', 'Simon & Helen'], ...PEOPLE.map(p => [p, p + ' only'])], ui.wWho || '')}</select>
+      <select onchange="ui.wSort=this.value;saveUi();listWeights()" aria-label="Sort">${opts([['desc', 'Newest first'], ['asc', 'Oldest first'], ['heavy', 'Heaviest first'], ['light', 'Lightest first']], ui.wSort || 'desc')}</select></div>
+    <div class="card mt" id="wlist" style="padding:2px 10px"></div>`;
+  listWeights(); drawWeight();
+}
+function toggleSer(k) { ui.wSer = ui.wSer.includes(k) ? ui.wSer.filter(x => x !== k) : [...ui.wSer, k]; saveUi(); viewWeight(); }
+function saveHeights() {
+  PEOPLE.forEach(p => { const v = $('#h_' + p).value; S.settings.heights[p] = v === '' ? '' : (+v > 3 ? +v / 100 : +v); });
+  S.settings.wUnit = $('#w_unit').value; save(); ui.wSet = false; saveUi(); viewWeight(); toast('Saved');
+}
+function listWeights() {
+  const who = ui.wWho || '', list = S.weights.filter(w => !who || w.who === who);
+  const prevOf = {}, prev = new Map(); wSorted().forEach(w => { prev.set(w.id, prevOf[w.who]); prevOf[w.who] = w.kg; });
+  const s = { desc: (a, b) => b.date.localeCompare(a.date) || (b.added || '').localeCompare(a.added || ''), asc: (a, b) => a.date.localeCompare(b.date), heavy: (a, b) => b.kg - a.kg, light: (a, b) => a.kg - b.kg };
+  list.sort(s[ui.wSort || 'desc']);
+  $('#wlist').innerHTML = list.map(w => { const b = bmiOf(w.kg, w.who), [band, cls] = bmiBand(b);
+    return `<div class="wrow" onclick="weightModal('${w.id}')"><span class="wdot" style="background:${SERIES.find(x => x.who === w.who).col}"></span>
+      <div style="flex:1;min-width:0"><b>${esc(w.who)}</b> <span class="muted small">${parseDay(w.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+        <div class="small">BMI ${b ? `<b>${b.toFixed(1)}</b> <span class="${cls}">${band}</span>` : '<span class="muted">– add height</span>'}</div></div>
+      <div class="nf" style="text-align:right"><b>${fmtW(w.kg)}</b>${prev.get(w.id) != null ? `<div class="small ${w.kg > prev.get(w.id) ? 'over' : 'bmi-h'}">${fmtDelta(w.kg - prev.get(w.id))}</div>` : ''}</div></div>`; }).join('')
+    || `<div class="empty">⚖️<br>No weigh-ins yet.<br><button class="btn primary mt" onclick="weightModal()">＋ Add a weigh-in</button></div>`;
+}
+let wPts = [];
+function drawWeight() {
+  const cv = $('#wc'); if (!cv) return;
+  document.querySelectorAll('.seg button').forEach(b => { const r = RANGES.find(x => x[1] === b.textContent); if (r) b.classList.toggle('on', r[0] === ui.wRange); });
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.font = '11px system-ui,sans-serif';
+  const days = (RANGES.find(r => r[0] === ui.wRange) || RANGES[2])[2];
+  const minDate = days ? isoDay(new Date(Date.now() - days * 864e5)) : '';
+  const act = SERIES.filter(x => ui.wSer.includes(x.k));
+  const data = act.map(x => ({ x, pts: wSorted(x.who).filter(w => w.date >= minDate).map(w => ({ t: parseDay(w.date).getTime(), v: x.m === 'w' ? wVal(w.kg) : bmiOf(w.kg, x.who), w })).filter(p => p.v != null) }));
+  const all = data.flatMap(d => d.pts);
+  wPts = [];
+  if (!all.length) { g.fillStyle = '#857a68'; g.textAlign = 'center'; g.fillText(S.weights.length ? (act.length ? 'No readings for this selection' : 'Tap a button below to choose what to show') : 'Add weigh-ins to see the graph', W / 2, H / 2); return; }
+  const hasW = data.some(d => d.x.m === 'w' && d.pts.length), hasB = data.some(d => d.x.m === 'b' && d.pts.length);
+  const padL = hasW ? 40 : 12, padR = hasB ? 34 : 12, padT = 20, padB = 22, cw = W - padL - padR, ch = H - padT - padB;
+  let t0 = Math.min(...all.map(p => p.t)), t1 = Math.max(...all.map(p => p.t));
+  if (days) t0 = Math.min(t0, Date.now() - days * 864e5), t1 = Math.max(t1, Date.now());
+  if (t1 - t0 < 864e5) { t0 -= 3 * 864e5; t1 += 3 * 864e5; }
+  const scale = m => { const v = data.filter(d => d.x.m === m).flatMap(d => d.pts.map(p => p.v)); if (!v.length) return null;
+    let lo = Math.min(...v), hi = Math.max(...v); if (m === 'b') { lo = Math.min(lo, 24); hi = Math.max(hi, 19); } const pad = Math.max((hi - lo) * .12, m === 'w' ? (isSt() ? .3 : 1) : .5); return [lo - pad, hi + pad]; };
+  const sw = scale('w'), sb = scale('b');
+  const X = t => padL + (t - t0) / (t1 - t0) * cw, Y = (v, sc) => padT + ch - (v - sc[0]) / (sc[1] - sc[0]) * ch;
+  // healthy BMI band
+  if (sb) { const y1 = Y(Math.min(24.9, sb[1]), sb), y2 = Y(Math.max(18.5, sb[0]), sb); if (y2 > y1) { g.fillStyle = 'rgba(79,122,58,.09)'; g.fillRect(padL, y1, cw, y2 - y1); } }
+  // grid + axes labels
+  g.strokeStyle = '#e8dfc9'; g.lineWidth = 1; g.fillStyle = '#857a68';
+  for (let k = 0; k <= 4; k++) {
+    const y = padT + ch * k / 4; g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + cw, y); g.stroke();
+    if (sw) { g.textAlign = 'right'; const v = sw[1] - (sw[1] - sw[0]) * k / 4; g.fillText(isSt() ? v.toFixed(1) : Math.round(v), padL - 4, y + 4); }
+    if (sb) { g.textAlign = 'left'; g.fillText((sb[1] - (sb[1] - sb[0]) * k / 4).toFixed(1), padL + cw + 4, y + 4); }
+  }
+  g.font = 'bold 11px system-ui,sans-serif'; g.textAlign = 'left'; if (sw) g.fillText(isSt() ? 'stones' : 'kg', 2, 11); if (sb) { g.textAlign = 'right'; g.fillText('BMI', W - 2, 11); } g.font = '11px system-ui,sans-serif';
+  // x ticks
+  g.textAlign = 'center'; const span = (t1 - t0) / 864e5, n = Math.min(5, Math.max(2, Math.floor(cw / 70)));
+  for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n, d = new Date(t); g.fillText(d.toLocaleDateString('en-GB', span > 400 ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' }), Math.min(W - 20, Math.max(20, X(t))), H - 6); }
+  // lines
+  data.forEach(({ x, pts }) => {
+    if (!pts.length) return; const sc = x.m === 'w' ? sw : sb;
+    g.strokeStyle = x.col; g.fillStyle = x.col; g.lineWidth = 2.2; g.setLineDash(x.dash ? [6, 4] : []);
+    g.beginPath(); pts.forEach((p, k) => { const px = X(p.t), py = Y(p.v, sc); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.setLineDash([]);
+    pts.forEach(p => { const px = X(p.t), py = Y(p.v, sc); g.beginPath(); g.arc(px, py, x.dash ? 2.5 : 3.2, 0, 7); x.dash ? (g.fillStyle = '#fff', g.fill(), g.stroke(), g.fillStyle = x.col) : g.fill(); wPts.push({ px, py, x, p }); });
+  });
+  cv.onclick = e => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let best = null, bd = 1e9; wPts.forEach(q => { const d = (q.px - mx) ** 2 + (q.py - my) ** 2 * .3; if (d < bd) { bd = d; best = q; } });
+    if (!best) return; const w = best.p.w, b = bmiOf(w.kg, w.who);
+    $('#wtip').innerHTML = `<b style="color:${best.x.col}">${esc(w.who)}</b> · ${fmtD(w.date)} · <b>${fmtW(w.kg)}</b>${b ? ` · BMI <b>${b.toFixed(1)}</b>` : ''}`;
+  };
+}
+window.addEventListener('resize', () => { if (location.hash.startsWith('#weight')) drawWeight(); });
+function weightModal(id) {
+  const w = id ? S.weights.find(x => x.id === id) : { date: isoDay(new Date()), who: ui.wLastWho || 'Simon', kg: '' };
+  if (!w) return;
+  const lb = w.kg ? w.kg * KG_LB : '', st = lb ? Math.floor(lb / 14) : '', rlb = lb ? Math.round((lb - st * 14) * 10) / 10 : '';
+  openModal(`<h3>${id ? 'Edit' : 'Add'} weigh-in</h3>
+    <div class="grid2"><div><label for="wm_date">Date</label><input id="wm_date" type="date" value="${esc(w.date)}"></div>
+      <div><label for="wm_who">Who</label><select id="wm_who" onchange="wmBmi()">${opts(PEOPLE, w.who)}</select></div></div>
+    ${isSt() ? `<div class="grid2"><div><label for="wm_st">Stones</label><input id="wm_st" type="number" min="0" step="1" inputmode="numeric" value="${esc(st)}" oninput="wmBmi()"></div>
+      <div><label for="wm_lb">Pounds</label><input id="wm_lb" type="number" min="0" max="13.9" step="0.1" inputmode="decimal" value="${esc(rlb)}" oninput="wmBmi()"></div></div>`
+      : `<label for="wm_kg">Weight (kg)</label><input id="wm_kg" type="number" min="0" step="0.1" inputmode="decimal" value="${w.kg ? Math.round(w.kg * 10) / 10 : ''}" oninput="wmBmi()">`}
+    <div class="card mt" style="margin-bottom:0"><div class="res"><div>BMI</div><div id="wm_bmi">–</div></div></div>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delWeight('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}
+      <button class="btn primary" onclick="saveWeight(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  wmBmi(); if (!id) setTimeout(() => (isSt() ? $('#wm_st') : $('#wm_kg')).focus(), 50);
+}
+function wmKg() { if (isSt()) { const st = parseFloat($('#wm_st').value) || 0, lb = parseFloat($('#wm_lb').value) || 0; return st || lb ? (st * 14 + lb) / KG_LB : null; } const v = parseFloat($('#wm_kg').value); return v > 0 ? v : null; }
+function wmBmi() { const kg = wmKg(), who = $('#wm_who').value, b = kg ? bmiOf(kg, who) : null, [band, cls] = bmiBand(b);
+  $('#wm_bmi').innerHTML = b ? `${b.toFixed(1)} <span class="${cls}">${band}</span>` : (kg && !parseFloat(S.settings.heights[who]) ? `<span class="muted small">add ${who}'s height</span>` : '–'); }
+function saveWeight(id) {
+  const kg = wmKg(), date = $('#wm_date').value, who = $('#wm_who').value;
+  if (!kg || kg < 20 || kg > 400) { toast('Please enter a weight'); return; } if (!date) { toast('Please choose a date'); return; }
+  const v = { date, who, kg: Math.round(kg * 100) / 100, updated: nowIso() };
+  if (id) Object.assign(S.weights.find(x => x.id === id), v); else S.weights.push(Object.assign({ id: uid(), added: nowIso() }, v));
+  ui.wLastWho = who; if (!ui.wSer.some(k => k.startsWith(who))) ui.wSer.push(who + '-w'); saveUi(); save(); closeModal(); viewWeight(); toast('Saved');
+}
+function delWeight(id) { if (!confirm('Delete this weigh-in?')) return; S.weights = S.weights.filter(x => x.id !== id); save(); closeModal(); viewWeight(); }
+function exportWeights() {
+  const rows = [['Date', 'Who', 'Weight (kg)', 'Weight (st lb)', 'Height (m)', 'BMI']];
+  wSorted().forEach(w => { const b = bmiOf(w.kg, w.who), lb = w.kg * KG_LB; rows.push([w.date, w.who, w.kg.toFixed(1), `${Math.floor(lb / 14)} st ${(lb % 14).toFixed(1)} lb`, S.settings.heights[w.who], b ? b.toFixed(1) : '']); });
+  download('weight-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 
 render();
