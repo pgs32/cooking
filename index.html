@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.2';
+const VERSION = '2026-12-15.3';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -192,7 +192,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 /* ---------- data ---------- */
 function blank() {
   return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], journal: [], history: [],
-    settings: { priceMode: 'line', slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
+    settings: { priceMode: 'line', shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
     meta: { created: nowIso(), lastBackup: null } };
 }
 function fixRecipe(r) {
@@ -205,13 +205,14 @@ function fixRecipe(r) {
 }
 function normalise(d) {
   const b = blank();
-  const oldPrices = !(d.settings && d.settings.priceMode);
+  const oldPrices = !(d.settings && d.settings.priceMode), noShops = !(d.settings && Array.isArray(d.settings.shops));
   d.settings = Object.assign(b.settings, d.settings || {});
   d.meta = Object.assign(b.meta, d.meta || {});
   d.plan = d.plan && typeof d.plan === 'object' ? d.plan : {};
   d.shopping = Array.isArray(d.shopping) ? d.shopping.map(fixShop) : [];
   d.journal = Array.isArray(d.journal) ? d.journal : [];
   d.history = Array.isArray(d.history) ? d.history : [];
+  if (noShops) d.settings.shops = uniq([...DEF_SHOPS, ...d.shopping.map(i => i.shop).filter(Boolean)]);
   if (oldPrices) { // convert "price each" to "price for the whole line"
     const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
@@ -226,6 +227,7 @@ function load() {
   catch (e) { if (raw) { localStorage.setItem(KEY + '.rescue', raw); alert('Cooking could not read its saved data (' + e.message + '). A copy has been kept safe – please do not add anything until it has been recovered.'); } }
   return blank();
 }
+const DEF_SHOPS = ['B&M', 'Tesco', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's"];
 const DEF_CATS = ['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Food cupboard', 'Frozen', 'Drinks', 'Household', 'Toiletries', 'Other'];
 const CAT_RULES = [
   ['Frozen', /\b(frozen|ice ?cream|ice lollies)\b/],
@@ -967,7 +969,7 @@ function addShopping(lines, tag, extra) {
   lines.forEach(l => {
     l = String(l).trim(); if (!l || isHeading(l)) return;
     if (S.shopping.some(i => !i.done && i.text.toLowerCase() === l.toLowerCase())) { skip++; return; }
-    S.shopping.push(fixShop(Object.assign({ text: l, tag: tag === 'Inventory' ? '' : (tag || ''), shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : (S.settings.lastShop || '') }, extra || {}))); n++;
+    S.shopping.push(fixShop(Object.assign({ text: l, tag: tag === 'Inventory' ? '' : (tag || ''), shop: curShop() ?? (S.settings.lastShop || '') }, extra || {}))); n++;
   });
   save(); return [n, skip];
 }
@@ -979,7 +981,7 @@ function shopFromRecipe(id) {
   openModal(`<h3>Copy to shopping list</h3><p class="muted">Items are tagged “${esc(r.title)}”. Untick anything you already have.${nHave ? ` ${nHave} item${nHave === 1 ? ' looks' : 's look'} to be in your inventory and ${nHave === 1 ? 'is' : 'are'} unticked.` : ''}</p>
     <div class="row mb"><button class="btn sm" onclick="document.querySelectorAll('#shopPick input').forEach(c=>c.checked=true)">Tick all</button><button class="btn sm" onclick="document.querySelectorAll('#shopPick input').forEach(c=>c.checked=false)">Untick all</button></div>
     <div class="pick" id="shopPick">${items.map((l, i) => `<label><input type="checkbox" ${have[i] ? '' : 'checked'} value="${i}"><span>${esc(l)}<div class="muted small">${esc(guessCat(l))}${have[i] ? ` · <span style="color:var(--ok)">✓ ${esc(have[i].name)} in ${esc(have[i].loc)}</span>` : ''}</div></span></label>`).join('')}</div>
-    <label for="srShop">Shop</label><input id="srShop" list="dlShops" value="${esc(S.settings.lastShop || '')}" placeholder="e.g. Waitrose">${shopsDatalist()}
+    <label for="srShop">Shop</label>${shopSelect('srShop', ui.shopFilter && ui.shopFilter !== 'All' && ui.shopFilter !== '-' ? ui.shopFilter : S.settings.lastShop || '')}
     <button class="btn primary block mt" id="shopGo">🛒 Copy ticked items</button>`);
   $('#shopGo').onclick = () => {
     const sel = [...document.querySelectorAll('#shopPick input:checked')].map(c => items[+c.value]);
@@ -988,9 +990,36 @@ function shopFromRecipe(id) {
     toast(`Copied ${n} item${n === 1 ? '' : 's'}${skip ? ` (${skip} already on list)` : ''}`);
   };
 }
-const allShops = () => uniq([S.settings.lastShop, ...S.shopping.map(i => i.shop), ...S.journal.map(j => j.shop), 'Waitrose', 'Tesco', 'Aldi', 'Sainsbury\'s', 'Lidl', 'M&S', 'Co-op'].filter(Boolean));
+const allShops = () => S.settings.shops;
+function shopSelect(id, val) {
+  const list = val && !S.settings.shops.includes(val) ? [...S.settings.shops, val] : S.settings.shops;
+  return `<select id="${id}"><option value="">— No shop —</option>${opts(list, val || '')}</select>`;
+}
+function manageShops() {
+  openModal(`<h3>Your shops</h3><p class="muted">These appear as buttons on the shopping list and in every shop box.</p>
+    <div class="card" style="padding:2px 10px">${S.settings.shops.map((sh, k) => `<div class="shop-item"><div class="t">${esc(sh)} <span class="muted small">${S.shopping.filter(i => i.shop === sh).length || ''}</span></div>
+      <button class="nf use" onclick="moveShop(${k},-1)" ${k ? '' : 'disabled'} aria-label="Move up">↑</button>
+      <button class="nf use" style="color:var(--danger)" onclick="delShop(${k})" aria-label="Delete">✕</button></div>`).join('') || '<div class="empty">No shops yet</div>'}</div>
+    <form class="row" onsubmit="event.preventDefault();addShop()"><input id="newShop" placeholder="Add a shop, e.g. M&amp;S" autocomplete="off"><button class="btn primary nf" type="submit">Add</button></form>
+    <button class="btn block mt" onclick="closeModal();viewShop()">Done</button>`);
+}
+function addShop() {
+  const v = $('#newShop').value.trim(); if (!v) return;
+  if (S.settings.shops.some(x => x.toLowerCase() === v.toLowerCase())) { toast(v + ' is already in the list'); return; }
+  S.settings.shops.push(v); save(); manageShops(); toast('Added ' + v);
+}
+function delShop(k) {
+  const sh = S.settings.shops[k], n = S.shopping.filter(i => i.shop === sh).length;
+  if (!confirm(`Delete ${sh} from your shops?` + (n ? `\n\n${n} item${n === 1 ? ' is' : 's are'} on the list for ${sh}; ${n === 1 ? 'it' : 'they'} will stay on the list with no shop.` : ''))) return;
+  S.shopping.forEach(i => { if (i.shop === sh) i.shop = ''; });
+  S.settings.shops.splice(k, 1); if (ui.shopFilter === sh) ui.shopFilter = 'All'; if (S.settings.lastShop === sh) S.settings.lastShop = '';
+  save(); saveUi(); manageShops();
+}
+function moveShop(k, d) { const a = S.settings.shops, j = k + d; if (j < 0 || j >= a.length) return; [a[k], a[j]] = [a[j], a[k]]; save(); manageShops(); }
+const curShop = () => !ui.shopFilter || ui.shopFilter === 'All' ? null : ui.shopFilter === '-' ? '' : ui.shopFilter;
+function setShopFilter(v) { ui.shopFilter = v; saveUi(); shopList(); }
 const allTags = () => uniq([...S.shopping.map(i => i.tag), ...S.history.map(i => i.tag)].filter(Boolean)).sort();
-function shopsDatalist() { return `<datalist id="dlShops">${allShops().map(s => `<option value="${esc(s)}">`).join('')}</datalist>`; }
+
 const SHOP_SORTS = [['added', 'Order added'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['qty', 'Quantity'], ['price', 'Price – highest'], ['basket', 'In basket last']];
 const shopHay = i => [i.text, i.shop, i.category, i.tag, i.qty, i.price === '' ? '' : (+i.price).toFixed(2)].join(' ').toLowerCase();
 function sortItems(list, key, dateKey) {
@@ -1016,14 +1045,16 @@ function viewShop() {
   ({ list: shopList, journal: viewJournal, history: viewHistory })[t]();
 }
 function shopList() {
-  const shops = uniq(S.shopping.map(i => i.shop).filter(Boolean)).sort();
-  if (ui.shopFilter && ui.shopFilter !== 'All' && !shops.includes(ui.shopFilter)) ui.shopFilter = 'All';
+  const f = ui.shopFilter || 'All';
+  if (f !== 'All' && f !== '-' && !S.settings.shops.includes(f)) ui.shopFilter = 'All';
+  const n = sh => S.shopping.filter(i => sh === '-' ? !i.shop : i.shop === sh).length, noShop = n('-');
+  const chip = (v, label, c) => `<button class="chip ${(ui.shopFilter || 'All') === v ? 'on' : ''}" data-v="${esc(v)}" onclick="setShopFilter(this.dataset.v)">${label}${c != null ? ` <small>${c}</small>` : ''}</button>`;
   $('#shopBody').innerHTML = `
+    <div class="chips wrap mb">${chip('All', 'All shops', S.shopping.length)}${S.settings.shops.map(sh => chip(sh, esc(sh), n(sh) || '')).join('')}${noShop ? chip('-', 'No shop', noShop) : ''}<button class="chip" onclick="manageShops()">⚙ Edit shops</button></div>
     <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Quick add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">Add</button></form>
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
     <div class="row mt">
-      <select aria-label="Shop" onchange="ui.shopFilter=this.value;saveUi();renderShopItems()">${opts([['All', 'All shops'], ...shops], ui.shopFilter || 'All')}</select>
       <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS, SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
     </div>
     <div id="shopItems" class="mt"></div>
@@ -1033,7 +1064,7 @@ function shopList() {
 }
 function shopVisible() {
   const q = (ui.shopQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), f = ui.shopFilter || 'All';
-  return S.shopping.filter(i => (f === 'All' || i.shop === f) && q.every(w => shopHay(i).includes(w)));
+  return S.shopping.filter(i => (f === 'All' || (f === '-' ? !i.shop : i.shop === f)) && q.every(w => shopHay(i).includes(w)));
 }
 function renderShopItems() {
   const key = SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category';
@@ -1062,21 +1093,20 @@ function cartBar() {
 }
 function quickAdd() { const el = $('#si'); const v = el.value.trim(); if (!v) return;
   const last = S.history.slice().reverse().find(h => h.text.toLowerCase() === v.toLowerCase());
-  addShopping([v], '', last ? { category: last.category, price: last.price, shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : last.shop || S.settings.lastShop || '' } : null);
+  addShopping([v], '', last ? { category: last.category, price: last.price, shop: curShop() ?? (last.shop || S.settings.lastShop || '') } : null);
   shopList(); $('#si').focus(); }
 function toggleShop(id) { const i = S.shopping.find(x => x.id === id); if (!i) return; i.done = !i.done; save(); renderShopItems(); }
 function shopEdit(id) {
-  const i = id ? S.shopping.find(x => x.id === id) : fixShop({ shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : (S.settings.lastShop || ''), category: '' }); if (!i) return;
+  const i = id ? S.shopping.find(x => x.id === id) : fixShop({ shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
   openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
     <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
       <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
       <div><label for="se_price">Price for line (£)</label><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div>
-      <div><label for="se_shop">Shop</label><input id="se_shop" list="dlShops" value="${esc(i.shop)}"></div>
+      <div><label for="se_shop">Shop</label>${shopSelect('se_shop', i.shop)}</div>
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
-    ${shopsDatalist()}
     <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px"> In basket</label>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
@@ -1105,7 +1135,7 @@ function clearShop() {
   const ids = new Set(vis.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id)); save(); viewShop();
 }
 function shopText() {
-  const list = sortItems(shopVisible().filter(i => !i.done), 'category'); let g = null, out = 'Shopping list' + (ui.shopFilter && ui.shopFilter !== 'All' ? ' – ' + ui.shopFilter : '');
+  const list = sortItems(shopVisible().filter(i => !i.done), 'category'); let g = null, out = 'Shopping list' + (curShop() ? ' – ' + curShop() : '');
   list.forEach(i => { if (i.category !== g) { out += '\n\n' + i.category.toUpperCase(); g = i.category; } out += '\n☐ ' + (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text; });
   return out;
 }
@@ -1114,11 +1144,11 @@ function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing l
 function checkout() {
   const basket = shopVisible().filter(i => i.done); if (!basket.length) return;
   const cnt = {}; basket.forEach(i => { if (i.shop) cnt[i.shop] = (cnt[i.shop] || 0) + 1; });
-  const shop = ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || S.settings.lastShop || '';
+  const shop = curShop() || Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || S.settings.lastShop || '';
   const byCat = {}; basket.forEach(i => byCat[i.category || 'Other'] = (byCat[i.category || 'Other'] || 0) + lineCost(i));
   const total = basket.reduce((t, i) => t + lineCost(i), 0), unpriced = basket.filter(i => i.price === '').length;
   openModal(`<h3>Checkout</h3>
-    <div class="grid2"><div><label for="co_shop">Shop</label><input id="co_shop" list="dlShops" value="${esc(shop)}">${shopsDatalist()}</div>
+    <div class="grid2"><div><label for="co_shop">Shop</label>${shopSelect('co_shop', shop)}</div>
     <div><label for="co_date">Date</label><input id="co_date" type="date" value="${isoDay(new Date())}"></div></div>
     <div class="card mt"><table>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td style="text-align:right">${money(v)}</td></tr>`).join('')}
       <tr><th>Total · ${basket.length} item${basket.length === 1 ? '' : 's'}</th><th style="text-align:right">${money(total)}</th></tr></table>

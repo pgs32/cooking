@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15.3
+- Your own list of shops (starts with B&M, Tesco, Aldi, Lidl, Amazon, Waitrose, Poundland, Sainsbury's): add, delete and reorder under "Edit shops"
+- Shop buttons on the shopping list show only that shop's items (with counts, plus a "No shop" button); the basket total and checkout follow the chosen shop
+- Shop is now picked from your list everywhere (item, recipe copy, checkout)
+
 ## 2026-12-15.2
 - Shopping price is now what you paid for the whole line (not per item); existing prices converted automatically
 
