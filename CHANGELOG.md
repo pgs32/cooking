@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15.7
+- Inventory archive: used-up items (via −1 or the new "Used up" button) move to 🗄 Archive instead of being deleted, recording the date used up
+- Archive: search, sort, ↩ Reinstate (choose quantity, place, dates), add to shopping list, delete for good, empty archive; CSV export; included in backup
+- Inventory place buttons wrap so every place and the archive are visible
+
 ## 2026-12-15.6
 - Adding an item from the box at the top of the shopping list now opens the full item form (shop, quantity, price, category, tag) with the name filled in and sensible defaults
 - ✎ edit button on every list item, and a hint explaining how to edit

@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.6';
+const VERSION = '2026-12-15.7';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -191,7 +191,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 
 /* ---------- data ---------- */
 function blank() {
-  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], journal: [], history: [],
+  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], invArchive: [], journal: [], history: [],
     settings: { priceMode: 'line', shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
     meta: { created: nowIso(), lastBackup: null } };
 }
@@ -218,6 +218,7 @@ function normalise(d) {
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
   }
   d.inventory = Array.isArray(d.inventory) ? d.inventory.map(fixInv) : [];
+  d.invArchive = Array.isArray(d.invArchive) ? d.invArchive : [];
   d.recipes = (d.recipes || []).map(fixRecipe);
   return d;
 }
@@ -1457,7 +1458,7 @@ function viewData() {
   ${stale ? `<div class="banner">💾 ${lb ? 'Your last backup was ' + fmtDate(lb) + '.' : 'You have not made a backup yet.'} Data lives only on this phone – download a backup now and then.</div>` : ''}
   <div class="card"><h3>Summary</h3><div class="res" style="margin:0">
     <div>Recipes</div><div>${S.recipes.length}</div><div>Tags</div><div>${tagCounts().length}</div><div>Planned meals</div><div>${planned}</div>
-    <div>Shopping items</div><div>${S.shopping.length}</div><div>Inventory items</div><div>${S.inventory.length}</div><div>Shops in journal</div><div>${S.journal.length}</div><div>Storage used</div><div>${nf(size / 1024, 1)} KB</div><div>Last backup</div><div>${lb ? fmtDate(lb) : 'Never'}</div></div></div>
+    <div>Shopping items</div><div>${S.shopping.length}</div><div>Inventory items</div><div>${S.inventory.length}${S.invArchive.length ? ` (+${S.invArchive.length} archived)` : ''}</div><div>Shops in journal</div><div>${S.journal.length}</div><div>Storage used</div><div>${nf(size / 1024, 1)} KB</div><div>Last backup</div><div>${lb ? fmtDate(lb) : 'Never'}</div></div></div>
   <div class="card"><h3>Back up &amp; restore</h3>
     <button class="btn primary block" onclick="backup()">⬇️ Download full backup (.json)</button>
     ${navigator.canShare ? `<button class="btn block mt" onclick="backup(true)">📤 Share backup (Drive, email…)</button>` : ''}
@@ -1466,7 +1467,7 @@ function viewData() {
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">Recipes (.csv)</button><button class="btn" onclick="exportTxt()">Recipes (.txt)</button>
     <button class="btn" onclick="exportPlan()">Planner (.csv)</button><button class="btn" onclick="download('shopping-list.txt',shopText())">Shopping (.txt)</button>
-    <button class="btn" onclick="exportStock()">Inventory (.csv)</button><button class="btn" onclick="exportJournal()">Shop journal (.csv)</button>
+    <button class="btn" onclick="exportStock()">Inventory (.csv)</button><button class="btn" onclick="exportStockArchive()">Inventory archive (.csv)</button><button class="btn" onclick="exportJournal()">Shop journal (.csv)</button>
     <button class="btn" onclick="exportHistory()">Shop history (.csv)</button></div>
     <p class="hint">CSV opens in Excel / Google Sheets. The text file is a readable cookbook of every recipe.</p></div>
   <div class="card"><h3>Settings</h3>
@@ -1510,7 +1511,8 @@ function restoreData(j) {
     inc.shopping.forEach(i => { if (!S.shopping.some(x => x.id === i.id)) S.shopping.push(i); });
     inc.journal.forEach(j => { if (!S.journal.some(x => x.id === j.id)) S.journal.push(j); });
     inc.history.forEach(h => { if (!S.history.some(x => x.id === h.id)) S.history.push(h); });
-    inc.inventory.forEach(i => { const ex = S.inventory.find(x => x.id === i.id); if (!ex) S.inventory.push(i); else if ((i.updated || 0) > (ex.updated || 0)) Object.assign(ex, i); });
+    inc.inventory.forEach(i => { if (S.invArchive.some(x => x.id === i.id)) return; const ex = S.inventory.find(x => x.id === i.id); if (!ex) S.inventory.push(i); else if ((i.updated || 0) > (ex.updated || 0)) Object.assign(ex, i); });
+    inc.invArchive.forEach(i => { if (!S.invArchive.some(x => x.id === i.id) && !S.inventory.some(x => x.id === i.id)) S.invArchive.push(i); });
     save(); closeModal(); toast(`Merged: ${add} new, ${upd} updated`); go('recipes'); render();
   };
 }
@@ -1580,14 +1582,17 @@ function viewStock() {
   const urgent = S.inventory.filter(isUrgent), expired = urgent.filter(i => daysTo(i.useBy) < 0).length;
   main.innerHTML = `
     ${urgent.length ? `<div class="banner" style="cursor:pointer" onclick="ui.stockLoc='Use soon';viewStock()">⚠️ ${expired ? `<b>${expired}</b> past use-by date` : ''}${expired && urgent.length - expired ? ' · ' : ''}${urgent.length - expired ? `<b>${urgent.length - expired}</b> to use in the next 3 days` : ''} – tap to see</div>` : ''}
-    <div class="seg">${['All', ...locs, ...(urgent.length ? ['Use soon'] : [])].map(l => `<button class="${ui.stockLoc === l ? 'on' : ''}" data-l="${esc(l)}" onclick="ui.stockLoc=this.dataset.l;saveUi();viewStock()">${l === 'All' ? 'All' : l === 'Use soon' ? '⚠️ Soon' : locIcon(l) + ' ' + esc(l)} <small class="muted">${l === 'All' ? S.inventory.length : l === 'Use soon' ? urgent.length : cnt(l)}</small></button>`).join('')}</div>
-    <input type="search" id="sq" placeholder="Search inventory…" value="${esc(ui.stockQ || '')}" oninput="ui.stockQ=this.value;listStock()">
-    <div class="row mt"><select onchange="ui.stockSort=this.value;saveUi();listStock()" aria-label="Sort">${opts(STOCK_SORTS, ui.stockSort)}</select></div>
+    <div class="seg" style="flex-wrap:wrap;overflow:visible">${['All', ...locs, ...(urgent.length ? ['Use soon'] : []), 'Archive'].map(l => `<button class="${ui.stockLoc === l ? 'on' : ''}" data-l="${esc(l)}" onclick="ui.stockLoc=this.dataset.l;saveUi();viewStock()">${l === 'All' ? 'All' : l === 'Use soon' ? '⚠️ Soon' : l === 'Archive' ? '🗄 Archive' : locIcon(l) + ' ' + esc(l)} <small class="muted">${l === 'All' ? S.inventory.length : l === 'Use soon' ? urgent.length : l === 'Archive' ? S.invArchive.length : cnt(l)}</small></button>`).join('')}</div>
+    <input type="search" id="sq" placeholder="Search ${ui.stockLoc === 'Archive' ? 'archive' : 'inventory'}…" value="${esc(ui.stockQ || '')}" oninput="ui.stockQ=this.value;listStock()">
+    <div class="row mt">${ui.stockLoc === 'Archive'
+      ? `<select onchange="ui.arcSort=this.value;saveUi();listStock()" aria-label="Sort">${opts([['gone', 'Most recently used up'], ['name', 'Name A–Z'], ['loc', 'Where it was kept'], ['bought', 'Date bought']], ui.arcSort || 'gone')}</select>`
+      : `<select onchange="ui.stockSort=this.value;saveUi();listStock()" aria-label="Sort">${opts(STOCK_SORTS, ui.stockSort)}</select>`}</div>
     <div id="slist" class="mt"></div>`;
   listStock();
 }
 function listStock() {
   const q = (ui.stockQ || '').toLowerCase().trim(), L = ui.stockLoc;
+  if (L === 'Archive') { listArchive(q); return; }
   let list = S.inventory.filter(i => (L === 'All' || (L === 'Use soon' ? isUrgent(i) : i.loc === L)) && (!q || (i.name + ' ' + i.notes + ' ' + i.loc).toLowerCase().includes(q)));
   const by = { useby: (a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
     new: (a, b) => (b.bought || '').localeCompare(a.bought || ''), old: (a, b) => (a.bought || '9999').localeCompare(b.bought || '9999'), price: (a, b) => (+b.price || 0) - (+a.price || 0) };
@@ -1621,10 +1626,10 @@ function invModal(id, keep) {
     <div class="quick">${[['+3 days', 3], ['+1 week', 7], ['+1 month', 30], ['+3 months', 91], ['+1 year', 365]].map(([l, d]) => `<button class="chip" type="button" onclick="invUseIn(${d})">${l}</button>`).join('')}<button class="chip" type="button" onclick="$('#iv_use').value=''">None</button></div>
     <label for="iv_notes">Notes</label><input id="iv_notes" value="${esc(i.notes)}" placeholder="e.g. opened, vintage 2019, shelf 2">
     <div class="grid2 mt">
-      ${id ? `<button class="btn danger" onclick="invDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="invSave(null,true)">Save &amp; add another</button>`}
+      ${id ? `<button class="btn" onclick="usedUpModal('${id}')">🗄 Used up</button>` : `<button class="btn" onclick="invSave(null,true)">Save &amp; add another</button>`}
       <button class="btn primary" onclick="invSave(${id ? `'${id}'` : 'null'})">💾 Save</button>
     </div>
-    ${id ? `<button class="btn block mt" onclick="invToShop('${id}')">🛒 Add to shopping list</button>` : ''}`);
+    ${id ? `<button class="btn block mt" onclick="invToShop('${id}')">🛒 Add to shopping list</button><button class="btn danger block mt" onclick="invDelete('${id}')">🗑 Delete (added by mistake)</button>` : ''}`);
   if (!id) setTimeout(() => $('#iv_name').focus(), 50);
 }
 function invLocChange() { $('#iv_uselbl').textContent = isWine($('#iv_loc').value) ? 'Drink by' : 'Use by'; }
@@ -1644,17 +1649,71 @@ function invSave(id, another) {
   if (another) { viewStock(); invModal(null, { loc: v.loc, bought: v.bought }); } else { closeModal(); viewStock(); }
   stockBadge();
 }
+function usedUpModal(id) {
+  const i = S.inventory.find(x => x.id === id); if (!i) return;
+  openModal(`<h3>${esc(i.name)} – all used up?</h3><p class="muted">It moves to the 🗄 Archive, where you can reinstate it later.</p><div class="menu-list">
+    <button id="uoShop">🛒 <b>Archive &amp; add to shopping list</b></button>
+    <button id="uoRem">🗄 <b>Archive</b></button>
+    <button onclick="closeModal()">Cancel</button></div>`);
+  const done = shop => { if (shop) addShopping([i.name + (i.unit ? ' (' + i.unit + ')' : '')], 'Inventory'); archiveInv(id); closeModal(); viewStock(); stockBadge(); toast(shop ? 'Archived and added to shopping list' : 'Moved to archive'); };
+  $('#uoShop').onclick = () => done(true); $('#uoRem').onclick = () => done(false);
+}
+function archiveInv(id) {
+  const i = S.inventory.find(x => x.id === id); if (!i) return;
+  S.inventory = S.inventory.filter(x => x.id !== id);
+  S.invArchive.push(Object.assign({}, i, { qty: +i.qty > 0 ? i.qty : 1, usedUp: isoDay(new Date()), updated: Date.now() })); save();
+}
+function listArchive(q) {
+  const s = { gone: (a, b) => (b.usedUp || '').localeCompare(a.usedUp || '') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
+    loc: (a, b) => a.loc.localeCompare(b.loc) || a.name.localeCompare(b.name), bought: (a, b) => (b.bought || '').localeCompare(a.bought || '') };
+  const list = S.invArchive.filter(i => !q || (i.name + ' ' + i.notes + ' ' + i.loc + ' ' + i.unit).toLowerCase().includes(q)).sort(s[ui.arcSort] || s.gone);
+  $('#slist').innerHTML = !S.invArchive.length
+    ? `<div class="empty"><div style="font-size:2.5rem">🗄</div>The archive is empty.<br><span class="small">Items move here when they are used up.</span></div>`
+    : `<div class="muted small mb">${list.length} archived item${list.length === 1 ? '' : 's'}</div>
+      <div class="card" style="padding:4px 10px">${list.map(i => `<div class="inv">
+        <span class="ic" style="opacity:.6">${locIcon(i.loc)}</span>
+        <div class="b" style="cursor:default"><div class="n">${esc(i.name)}</div>
+          <div class="muted small">${esc(i.loc)}${i.unit ? ' · ' + esc(i.unit) : ''}${i.price !== '' ? ' · ' + money(i.price) : ''}${i.bought ? ' · bought ' + parseDay(i.bought).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</div>
+          <div class="small" style="color:var(--muted)">Used up ${i.usedUp ? parseDay(i.usedUp).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</div></div>
+        <button class="btn sm nf" onclick="reinstate('${i.id}')" aria-label="Reinstate">↩ Reinstate</button>
+        <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.2rem;padding:4px" onclick="archiveMore('${i.id}')" aria-label="More">⋯</button></div>`).join('') || '<div class="empty">Nothing matches.</div>'}</div>
+      <button class="btn danger block" onclick="clearArchive()">Empty the archive</button>`;
+}
+function reinstate(id) {
+  const a = S.invArchive.find(x => x.id === id); if (!a) return;
+  openModal(`<h3>↩ Reinstate ${esc(a.name)}</h3><p class="muted">Puts it back in the inventory.</p>
+    <div class="grid2"><div><label for="ri_qty">Quantity</label><input id="ri_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(a.qty || 1)}"></div>
+      <div><label for="ri_loc">Where</label><select id="ri_loc">${opts(uniq([...S.settings.locations, a.loc]), a.loc)}</select></div>
+      <div><label for="ri_bought">Date bought</label><input id="ri_bought" type="date" value="${esc(a.bought || '')}"></div>
+      <div><label for="ri_use">Use by</label><input id="ri_use" type="date" value="${esc(a.useBy || '')}"></div></div>
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="riGo">↩ Reinstate</button></div>`);
+  $('#riGo').onclick = () => {
+    const { usedUp, ...item } = a;
+    Object.assign(item, { qty: $('#ri_qty').value === '' ? 1 : +$('#ri_qty').value, loc: $('#ri_loc').value, bought: $('#ri_bought').value, useBy: $('#ri_use').value, updated: Date.now() });
+    S.invArchive = S.invArchive.filter(x => x.id !== id); S.inventory.push(fixInv(item)); save(); closeModal(); viewStock(); stockBadge(); toast(a.name + ' is back in the ' + item.loc);
+  };
+}
+function archiveMore(id) {
+  const a = S.invArchive.find(x => x.id === id); if (!a) return;
+  openModal(`<h3>${esc(a.name)}</h3><div class="menu-list">
+    <button id="amShop">🛒 Add to shopping list</button>
+    <button id="amDel" style="color:var(--danger)">🗑 Delete for good</button>
+    <button onclick="closeModal()">Cancel</button></div>`);
+  $('#amShop').onclick = () => { const [n] = addShopping([a.name + (a.unit ? ' (' + a.unit + ')' : '')], 'Inventory'); closeModal(); toast(n ? 'Added to shopping list' : 'Already on the shopping list'); };
+  $('#amDel').onclick = () => { if (!confirm(`Delete ${a.name} for good?`)) return; S.invArchive = S.invArchive.filter(x => x.id !== id); save(); closeModal(); viewStock(); };
+}
+function clearArchive() { if (!confirm(`Delete all ${S.invArchive.length} archived items for good?`)) return; S.invArchive = []; save(); viewStock(); }
 function invDelete(id) { const i = S.inventory.find(x => x.id === id); if (!confirm(`Remove ${i.name} from the inventory?`)) return; S.inventory = S.inventory.filter(x => x.id !== id); save(); closeModal(); viewStock(); stockBadge(); }
 function invToShop(id) { const i = S.inventory.find(x => x.id === id); const [n] = addShopping([i.name + (i.unit ? ' (' + i.unit + ')' : '')], 'Inventory'); toast(n ? 'Added to shopping list' : 'Already on the shopping list'); }
 function useOne(id) {
   const i = S.inventory.find(x => x.id === id); if (!i) return;
   if ((+i.qty || 0) > 1) { i.qty = Math.round((+i.qty - 1) * 100) / 100; i.updated = Date.now(); save(); listStock(); toast(`${i.name}: ${fmtQ(i.qty)} left`); return; }
-  openModal(`<h3>${esc(i.name)} – all used up?</h3><div class="menu-list">
-    <button id="uoShop">🛒 <b>Remove &amp; add to shopping list</b></button>
-    <button id="uoRem">✓ <b>Remove from inventory</b></button>
-    <button onclick="closeModal()">Cancel</button></div>`);
-  const done = shop => { if (shop) addShopping([i.name + (i.unit ? ' (' + i.unit + ')' : '')], 'Inventory'); S.inventory = S.inventory.filter(x => x.id !== id); save(); closeModal(); viewStock(); stockBadge(); toast(shop ? 'Removed and added to shopping list' : 'Removed'); };
-  $('#uoShop').onclick = () => done(true); $('#uoRem').onclick = () => done(false);
+  usedUpModal(id);
+}
+function exportStockArchive() {
+  const rows = [['Item', 'Where', 'Quantity', 'Unit', 'Price (£)', 'Date bought', 'Use / drink by', 'Used up', 'Notes']];
+  S.invArchive.slice().sort((a, b) => (a.usedUp || '').localeCompare(b.usedUp || '')).forEach(i => rows.push([i.name, i.loc, i.qty, i.unit, i.price === '' ? '' : (+i.price).toFixed(2), i.bought, i.useBy, i.usedUp, i.notes]));
+  download('cooking-inventory-archive-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
 }
 function exportStock() {
   const rows = [['Item', 'Where', 'Quantity', 'Unit', 'Price (£)', 'Date bought', 'Use / drink by', 'Notes']];
