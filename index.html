@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.1';
+const VERSION = '2026-12-15.2';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -192,7 +192,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 /* ---------- data ---------- */
 function blank() {
   return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], journal: [], history: [],
-    settings: { slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
+    settings: { priceMode: 'line', slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
     meta: { created: nowIso(), lastBackup: null } };
 }
 function fixRecipe(r) {
@@ -205,12 +205,17 @@ function fixRecipe(r) {
 }
 function normalise(d) {
   const b = blank();
+  const oldPrices = !(d.settings && d.settings.priceMode);
   d.settings = Object.assign(b.settings, d.settings || {});
   d.meta = Object.assign(b.meta, d.meta || {});
   d.plan = d.plan && typeof d.plan === 'object' ? d.plan : {};
   d.shopping = Array.isArray(d.shopping) ? d.shopping.map(fixShop) : [];
   d.journal = Array.isArray(d.journal) ? d.journal : [];
   d.history = Array.isArray(d.history) ? d.history : [];
+  if (oldPrices) { // convert "price each" to "price for the whole line"
+    const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
+    d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
+  }
   d.inventory = Array.isArray(d.inventory) ? d.inventory.map(fixInv) : [];
   d.recipes = (d.recipes || []).map(fixRecipe);
   return d;
@@ -956,7 +961,7 @@ function fixShop(i) {
   if (!x.category) x.category = guessCat(x.text);
   return x;
 }
-const lineCost = i => (+i.price || 0) * (+i.qty || 1);
+const lineCost = i => +i.price || 0; // price = what was paid for the whole line
 function addShopping(lines, tag, extra) {
   let n = 0, skip = 0;
   lines.forEach(l => {
@@ -1067,7 +1072,7 @@ function shopEdit(id) {
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
       <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
-      <div><label for="se_price">Price each (£)</label><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div>
+      <div><label for="se_price">Price for line (£)</label><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div>
       <div><label for="se_shop">Shop</label><input id="se_shop" list="dlShops" value="${esc(i.shop)}"></div>
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
@@ -1213,8 +1218,8 @@ function exportJournal() {
   download('cooking-shop-journal-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 function exportHistory() {
-  const rows = [['Date', 'Shop', 'Item', 'Category', 'Tag', 'Quantity', 'Price each (£)', 'Line total (£)']];
-  S.history.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(h => rows.push([h.date, h.shop, h.text, h.category, h.tag, h.qty, h.price === '' ? '' : (+h.price).toFixed(2), h.price === '' ? '' : lineCost(h).toFixed(2)]));
+  const rows = [['Date', 'Shop', 'Item', 'Category', 'Tag', 'Quantity', 'Price paid (£)']];
+  S.history.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(h => rows.push([h.date, h.shop, h.text, h.category, h.tag, h.qty, h.price === '' ? '' : (+h.price).toFixed(2)]));
   download('cooking-shop-history-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 

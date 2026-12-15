@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-15.2
+- Shopping price is now what you paid for the whole line (not per item); existing prices converted automatically
+
 ## 2026-12-15.1
 - Shopping list rebuilt: shop, item, category (auto-guessed, editable), tag, quantity, price each and an in-basket tick box
 - Running total bar: items in basket as a fraction of the list, basket cost, list total; filters by shop
