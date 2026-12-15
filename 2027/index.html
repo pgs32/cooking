@@ -122,7 +122,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.2';
+const VERSION = '2026-12-15.3';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -179,8 +179,8 @@ function blank() { return { version: 1, items: [], books: [], settings: { budget
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
-    lines: [], milestones: [], notes: '', added: t, updated: t }, x || {});
-  if (!Array.isArray(i.lines)) i.lines = []; if (!Array.isArray(i.milestones)) i.milestones = [];
+    lines: [], milestones: [], tags: [], notes: '', added: t, updated: t }, x || {});
+  if (!Array.isArray(i.lines)) i.lines = []; if (!Array.isArray(i.tags)) i.tags = String(i.tags || '').split(',').map(x => x.trim()).filter(Boolean); if (!Array.isArray(i.milestones)) i.milestones = [];
   i.priority = +i.priority || 2;
   return i;
 }
@@ -237,7 +237,7 @@ function itemCard(i) {
   const extra = i.type === 'holiday' ? i.dest : i.type === 'home' ? i.area : i.account;
   return `<div class="card pc t-${i.type}" onclick="go('item/${i.id}')">
     <div class="row between"><div class="ttl" style="min-width:0">${esc(i.title)}</div><div class="nf">${priBadge(i.priority)}</div></div>
-    <div class="muted small">${[extra, i.category].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="muted small">${[extra, i.category].filter(Boolean).map(esc).join(' · ')}${i.tags.length ? ` <span style="color:var(--acc)">${i.tags.map(t => '#' + esc(t)).join(' ')}</span>` : ''}</div>
     <div class="row between small mt"><span>${stBadge(i.status)} <span class="muted">${esc(dateRange(i))}</span></span>
       <b class="nf">${e ? money(e) : '<span class="muted">£ –</span>'}</b></div>
     ${p !== null ? `<div class="bar"><span style="width:${Math.round(p * 100)}%;background:${T.color}"></span></div>
@@ -314,7 +314,7 @@ let draft = null;
 function newItem(type) { draft = fixItem({ type }); closeModal(); go('edit/new-' + type); }
 
 /* ================= LISTS ================= */
-const SORTS = [['priority', 'Priority'], ['date', 'Date (soonest)'], ['cost-desc', 'Cost (highest)'], ['cost-asc', 'Cost (lowest)'], ['status', 'Status'], ['title', 'Name A–Z'], ['category', 'Category'], ['added', 'Recently added']];
+const SORTS = [['priority', 'Priority'], ['date', 'Date (soonest)'], ['cost-desc', 'Cost (highest)'], ['cost-asc', 'Cost (lowest)'], ['status', 'Status'], ['title', 'Name A–Z'], ['category', 'Category'], ['tag', 'Tag'], ['added', 'Recently added']];
 function viewList(type) {
   if (!TYPES[type]) type = 'home';
   const T = TYPES[type];
@@ -323,27 +323,43 @@ function viewList(type) {
   main.innerHTML = `
     <input type="search" placeholder="Search ${esc(T.name.toLowerCase())}…" value="${esc(ui.q)}" oninput="ui.q=this.value;listItems('${type}')">
     <div class="row mt"><select onchange="ui.status=this.value;saveUi();listItems('${type}')" aria-label="Status">${opts([['Active', 'All active'], ['All', 'Everything'], ...STATUSES], ui.status)}</select>
-      <select onchange="ui.sort=this.value;saveUi();listItems('${type}')" aria-label="Sort">${opts(SORTS, ui.sort)}</select></div>
-    <div class="chips mt">${[['All', 'All priorities'], ['1', 'High'], ['2', 'Medium'], ['3', 'Low']].map(([v, l]) => `<button class="chip ${String(ui.pri) === v ? 'on' : ''}" onclick="ui.pri='${v}';saveUi();viewList('${type}')">${l}</button>`).join('')}</div>
+      <select onchange="ui.sort=this.value;saveUi();listItems('${type}')" aria-label="Sort">${opts(SORTS.map(([v, l]) => [v, 'Sort: ' + l]), ui.sort)}</select></div>
+    <div class="row mt"><select onchange="fset('${type}','cat',this.value)" aria-label="Category">${opts([['', 'All categories'], ...catsOf(type).map(([c, n]) => [c, `${c} (${n})`])], fget(type, 'cat'))}</select>
+      <select onchange="fset('${type}','tag',this.value)" aria-label="Tag">${opts([['', 'All tags'], ...tagsOf(type).map(([t, n]) => [t, `#${t} (${n})`])], fget(type, 'tag'))}</select></div>
+    <div class="chips mt">${[['All', 'All priorities'], ['1', 'High'], ['2', 'Medium'], ['3', 'Low']].map(([v, l]) => `<button class="chip ${String(ui.pri) === v ? 'on' : ''}" onclick="ui.pri='${v}';saveUi();viewList('${type}')">${l}</button>`).join('')}
+      ${fget(type, 'cat') || fget(type, 'tag') || ui.q || ui.pri !== 'All' || ui.status !== 'Active' ? `<button class="chip" onclick="clearFilters('${type}')">✕ Clear filters</button>` : ''}</div>
     <div id="ilist" class="mt"></div>
     ${!all.length ? `<div class="empty">${T.icon}<br>No ${esc(T.name.toLowerCase())} yet.<br><button class="btn primary mt" onclick="newItem('${type}')">＋ Add a ${esc(T.one)}</button></div>` : ''}`;
   listItems(type);
 }
+function count(arr) { const c = {}; arr.forEach(x => { if (x) c[x] = (c[x] || 0) + 1; }); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])); }
+const catsOf = type => count(S.items.filter(i => i.type === type).map(i => i.category));
+const tagsOf = type => count(S.items.filter(i => i.type === type).flatMap(i => i.tags));
+function fget(type, k) { return ((ui.f || {})[type] || {})[k] || ''; }
+function fset(type, k, v) { ui.f = ui.f || {}; ui.f[type] = Object.assign({}, ui.f[type], { [k]: v }); saveUi(); viewList(type); }
+function clearFilters(type) { ui.q = ''; ui.pri = 'All'; ui.status = 'Active'; if (ui.f) delete ui.f[type]; saveUi(); viewList(type); }
+function filterTag(type, t) { ui.f = ui.f || {}; ui.f[type] = Object.assign({}, ui.f[type], { tag: t }); saveUi(); go('list/' + type); }
 function listItems(type) {
-  const q = ui.q.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  let list = S.items.filter(i => i.type === type
+  const q = ui.q.toLowerCase().trim().split(/\s+/).filter(Boolean), fc = fget(type, 'cat'), ft = fget(type, 'tag');
+  let list = S.items.filter(i => i.type === type && (!fc || i.category === fc) && (!ft || i.tags.includes(ft))
     && (ui.status === 'All' || (ui.status === 'Active' ? !['Done', 'Dropped'].includes(i.status) : i.status === ui.status))
     && (ui.pri === 'All' || String(i.priority) === String(ui.pri))
-    && q.every(w => [i.title, i.category, i.notes, i.status, i.area, i.who, i.dest, i.account, PRI[i.priority], ...i.lines.map(l => l.label), ...i.milestones.map(m => m.text)].join(' ').toLowerCase().includes(w)));
+    && q.every(w => [i.title, i.category, i.tags.map(t => '#' + t).join(' '), i.notes, i.status, i.area, i.who, i.dest, i.account, PRI[i.priority], ...i.lines.map(l => l.label), ...i.milestones.map(m => m.text)].join(' ').toLowerCase().includes(w)));
   const d = i => i.start || i.end || '9999';
   const s = { priority: (a, b) => a.priority - b.priority || d(a).localeCompare(d(b)), date: (a, b) => d(a).localeCompare(d(b)) || a.priority - b.priority,
     'cost-desc': (a, b) => estOf(b) - estOf(a), 'cost-asc': (a, b) => estOf(a) - estOf(b), status: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.priority - b.priority,
-    title: (a, b) => a.title.localeCompare(b.title), category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.priority - b.priority, added: (a, b) => b.added.localeCompare(a.added) };
+    title: (a, b) => a.title.localeCompare(b.title), category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.priority - b.priority,
+    tag: (a, b) => (a.tags[0] || '~').localeCompare(b.tags[0] || '~') || a.priority - b.priority, added: (a, b) => b.added.localeCompare(a.added) };
   list.sort(s[ui.sort] || s.priority);
   const tot = list.reduce((t, i) => t + estOf(i), 0);
   const el = $('#ilist'); if (!el) return;
   if (!S.items.some(i => i.type === type)) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="muted small mb">${list.length} shown · ${TYPES[type].est.replace(' (£)', '').toLowerCase()} ${money(tot) || '£0'}</div>` + (list.map(itemCard).join('') || '<div class="empty">Nothing matches.</div>');
+  let h = '', grp = null;
+  list.forEach(i => {
+    if (ui.sort === 'category' || ui.sort === 'tag') { const g = ui.sort === 'tag' ? (i.tags[0] ? '#' + i.tags[0] : 'No tag') : (i.category || 'No category'); if (g !== grp) { h += `<div style="font-weight:700;color:var(--acc2);margin:14px 2px 6px">${esc(g)}</div>`; grp = g; } }
+    h += itemCard(i);
+  });
+  el.innerHTML = `<div class="muted small mb">${list.length} shown · ${TYPES[type].est.replace(' (£)', '').toLowerCase()} ${money(tot) || '£0'}</div>` + (h || '<div class="empty">Nothing matches.</div>');
 }
 
 /* ================= ITEM ================= */
@@ -356,6 +372,7 @@ function viewItem(id) {
   <div class="card pc t-${i.type}" style="cursor:default">
     <h2>${esc(i.title)}</h2>
     <div>${priBadge(i.priority)} ${stBadge(i.status)} ${i.category ? `<span class="muted small">${esc(i.category)}</span>` : ''}</div>
+    ${i.tags.length ? `<div class="chips wrap mt">${i.tags.map(t => `<button class="chip" data-t="${esc(t)}" onclick="filterTag('${i.type}',this.dataset.t)">#${esc(t)}</button>`).join('')}</div>` : ''}
     <div class="res mt">
       ${i.start ? `<div>${T.start}</div><div>${fmtD(i.start)}</div>` : ''}${i.end ? `<div>${T.end}</div><div>${fmtD(i.end)}</div>` : ''}
       ${i.start && i.end ? `<div>Length</div><div>${Math.round((parseDay(i.end) - parseDay(i.start)) / 864e5) + 1} days</div>` : ''}
@@ -389,6 +406,7 @@ function dupItem(id) { const i = I(id), t = nowIso(); const c = fixItem(JSON.par
 function delItem(id) { const i = I(id); if (!confirm(`Delete "${i.title}"?`)) return; S.items = S.items.filter(x => x.id !== id); save(); toast('Deleted'); location.replace('#list/' + i.type); }
 function itemText(i) {
   const T = TYPES[i.type], L = [T.icon + ' ' + i.title, `${PRI[i.priority]} priority · ${i.status}`, dateRange(i)];
+  if (i.category) L.push('Category: ' + i.category); if (i.tags.length) L.push('Tags: ' + i.tags.map(t => '#' + t).join(' '));
   T.extra.forEach(([k, l, , t]) => { if (i[k]) L.push(l.replace(' (£)', '') + ': ' + (t === 'number' ? money(i[k]) : i[k])); });
   L.push(T.est.replace(' (£)', '') + ': ' + (money2(estOf(i)) || '–'), T.act.replace(' (£)', '') + ': ' + (money2(i.actual) || '£0.00'));
   if (i.lines.length) { L.push('', 'Costs:'); i.lines.forEach(l => L.push(`• ${l.label}: ${money2(l.amount)}`)); }
@@ -413,7 +431,9 @@ function viewEdit(arg) {
       <div><label for="f_pri">Priority</label><select id="f_pri">${opts([[1, 'High'], [2, 'Medium'], [3, 'Low']], i.priority)}</select></div>
       <div><label for="f_st">Status</label><select id="f_st">${opts(STATUSES, i.status)}</select></div>
     </div>
-    <label for="f_cat">Category</label><input id="f_cat" list="dlCat" value="${esc(i.category)}"><datalist id="dlCat">${catList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label for="f_cat">Category</label><input id="f_cat" list="dlCat" value="${esc(i.category)}" placeholder="Pick or type a category"><datalist id="dlCat">${catList.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label for="f_tags">Tags (comma separated)</label><input id="f_tags" value="${esc(i.tags.join(', '))}" placeholder="e.g. urgent, needs quote, with Helen">
+    ${(() => { const all = uniq(S.items.flatMap(x => x.tags)).sort(); return all.length ? `<div class="chips wrap mt">${all.map(t => `<button type="button" class="chip" data-t="${esc(t)}" onclick="addTagField(this.dataset.t)">＋ ${esc(t)}</button>`).join('')}</div>` : ''; })()}
     ${T.extra.map(([k, l, ph, t]) => `<label for="x_${k}">${esc(l)}</label><input id="x_${k}" ${t === 'number' ? 'type="number" step="0.01" inputmode="decimal"' : ''} value="${esc(i[k] ?? '')}" placeholder="${esc(ph)}">`).join('')}
   </div>
   <div class="card"><h3>Timeline</h3>
@@ -435,6 +455,7 @@ function viewEdit(arg) {
   <button class="btn primary block" type="submit">💾 Save</button></form>`;
   if (isNew) setTimeout(() => $('#f_title').focus(), 50);
 }
+function addTagField(t) { const el = $('#f_tags'), cur = el.value.split(',').map(x => x.trim()).filter(Boolean); if (!cur.includes(t)) cur.push(t); el.value = cur.join(', '); }
 const msRow = m => `<div class="row" data-id="${esc(m.id || uid())}" data-done="${m.done ? 1 : ''}"><input class="ms-t" value="${esc(m.text || '')}" placeholder="Step"><input class="ms-d nf" type="date" style="width:150px" value="${esc(m.date || '')}"><button type="button" class="x" onclick="this.parentNode.remove()">✕</button></div>`;
 const lnRow = l => `<div class="row"><input class="ln-l" value="${esc(l.label || '')}" placeholder="e.g. Flights"><input class="ln-a nf" type="number" step="0.01" inputmode="decimal" style="width:110px" value="${esc(l.amount ?? '')}" placeholder="£" oninput="lnSum()"><button type="button" class="x" onclick="this.parentNode.remove();lnSum()">✕</button></div>`;
 function lnSum() {
@@ -448,6 +469,7 @@ function saveEdit() {
   const title = $('#f_title').value.trim(); if (!title) { toast('Please give it a name'); $('#f_title').focus(); return; }
   const T = TYPES[i.type];
   Object.assign(i, { title, priority: +$('#f_pri').value, status: $('#f_st').value, category: $('#f_cat').value.trim(), start: $('#f_start').value, end: $('#f_end').value,
+    tags: uniq($('#f_tags').value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean)),
     actual: $('#f_act').value === '' ? '' : +$('#f_act').value, notes: $('#f_notes').value.trim(), updated: nowIso(),
     milestones: [...document.querySelectorAll('#msRows .row')].map(r => ({ id: r.dataset.id, text: r.querySelector('.ms-t').value.trim(), date: r.querySelector('.ms-d').value, done: !!r.dataset.done })).filter(m => m.text),
     lines: [...document.querySelectorAll('#lnRows .row')].map(r => ({ label: r.querySelector('.ln-l').value.trim(), amount: r.querySelector('.ln-a').value === '' ? 0 : +r.querySelector('.ln-a').value })).filter(l => l.label || l.amount) });
@@ -550,8 +572,8 @@ function restoreFile(file) {
   rd.readAsText(file);
 }
 function exportCsv() {
-  const rows = [['Type', 'Name', 'Priority', 'Status', 'Category', 'Start / depart', 'End / deadline / return', 'Estimate / target (£)', 'Spent / achieved (£)', 'Room/area', 'Contractor / who', 'Destination', 'Account', 'Monthly (£)', 'Cost breakdown', 'Steps', 'Notes']];
-  S.items.slice().sort((a, b) => a.type.localeCompare(b.type) || a.priority - b.priority).forEach(i => rows.push([TYPES[i.type].name, i.title, PRI[i.priority], i.status, i.category, i.start, i.end,
+  const rows = [['Type', 'Name', 'Priority', 'Status', 'Category', 'Tags', 'Start / depart', 'End / deadline / return', 'Estimate / target (£)', 'Spent / achieved (£)', 'Room/area', 'Contractor / who', 'Destination', 'Account', 'Monthly (£)', 'Cost breakdown', 'Steps', 'Notes']];
+  S.items.slice().sort((a, b) => a.type.localeCompare(b.type) || a.priority - b.priority).forEach(i => rows.push([TYPES[i.type].name, i.title, PRI[i.priority], i.status, i.category, i.tags.join(', '), i.start, i.end,
     estOf(i) ? estOf(i).toFixed(2) : '', i.actual === '' ? '' : (+i.actual).toFixed(2), i.area || '', i.who || '', i.dest || '', i.account || '', i.monthly || '',
     i.lines.map(l => `${l.label}: ${(+l.amount).toFixed(2)}`).join('\n'), i.milestones.map(m => `${m.done ? '[x]' : '[ ]'} ${m.text}${m.date ? ' (' + m.date + ')' : ''}`).join('\n'), i.notes]));
   download(YEAR + '-plans-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');

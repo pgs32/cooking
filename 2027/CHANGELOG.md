@@ -1,5 +1,10 @@
 # 2027 – changelog
 
+## 2026-12-15.3
+- Tags on every home, finance and holiday plan (comma separated, tap existing tags to reuse) alongside the category
+- Lists can be filtered by category and tag (plus status and priority), searched including #tags, and sorted by tag or category with group headings; "Clear filters" button
+- Tapping a tag on a plan shows everything with that tag; tags included in CSV and shared text
+
 ## 2026-12-15.2
 - New Books tab: month, book or audiobook, title, author, star rating and review; grouped by month with totals, filter, search, sort and CSV export; included in backup/restore
 
