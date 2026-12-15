@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15.6
+- Adding an item from the box at the top of the shopping list now opens the full item form (shop, quantity, price, category, tag) with the name filled in and sensible defaults
+- ✎ edit button on every list item, and a hint explaining how to edit
+
 ## 2026-12-15.5
 - Checkout now puts the bought items into the Inventory as well as History: each item is given a place (fridge, freezer, dry store, wine rack) or "Don't add", and your choice is remembered per item
 - Items already in the inventory in the same place are topped up (quantity and value) instead of duplicated

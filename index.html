@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.5';
+const VERSION = '2026-12-15.6';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1051,7 +1051,8 @@ function shopList() {
   const chip = (v, label, c) => `<button class="chip ${(ui.shopFilter || 'All') === v ? 'on' : ''}" data-v="${esc(v)}" onclick="setShopFilter(this.dataset.v)">${label}${c != null ? ` <small>${c}</small>` : ''}</button>`;
   $('#shopBody').innerHTML = `
     <div class="chips wrap mb">${chip('All', 'All shops', S.shopping.length)}${S.settings.shops.map(sh => chip(sh, esc(sh), n(sh) || '')).join('')}${noShop ? chip('-', 'No shop', noShop) : ''}<button class="chip" onclick="manageShops()">⚙ Edit shops</button></div>
-    <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Quick add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">Add</button></form>
+    <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">＋ Add</button></form>
+    <p class="hint">Type the item and tap Add to set its shop, quantity, category, tag and price. Tap any item on the list (or ✎) to change them.</p>
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
     <div class="row mt">
@@ -1075,7 +1076,8 @@ function renderShopItems() {
     const meta = [key !== 'category' && i.category, key !== 'tag' && i.tag && '🏷 ' + i.tag, key !== 'shop' && i.shop].filter(Boolean).join(' · ');
     h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
       <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
-      <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div></div>`;
+      <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div>
+      <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}')" aria-label="Edit">✎</button></div>`;
   }
   $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.length ? 'Nothing matches.' : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
   cartBar();
@@ -1091,13 +1093,10 @@ function cartBar() {
       <div class="muted small">List total ${money(tot) || '£0.00'}${vis.some(i => i.price === '') ? ' (some items unpriced)' : ''}</div></div>
     <button class="btn ok nf" onclick="checkout()" ${inB.length ? '' : 'disabled'}>Checkout</button></div>`;
 }
-function quickAdd() { const el = $('#si'); const v = el.value.trim(); if (!v) return;
-  const last = S.history.slice().reverse().find(h => h.text.toLowerCase() === v.toLowerCase());
-  addShopping([v], '', last ? { category: last.category, price: last.price, shop: curShop() ?? (last.shop || S.settings.lastShop || '') } : null);
-  shopList(); $('#si').focus(); }
+function quickAdd() { const v = $('#si').value.trim(); shopEdit(null, v); }
 function toggleShop(id) { const i = S.shopping.find(x => x.id === id); if (!i) return; i.done = !i.done; save(); renderShopItems(); }
-function shopEdit(id) {
-  const i = id ? S.shopping.find(x => x.id === id) : fixShop({ shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
+function shopEdit(id, preset) {
+  const i = id ? S.shopping.find(x => x.id === id) : fixShop({ text: preset || '', shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
   openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
     <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -1111,7 +1110,8 @@ function shopEdit(id) {
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px"> In basket</label>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
       <button class="btn primary" onclick="shopSave(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
-  if (!id) setTimeout(() => $('#se_text').focus(), 50);
+  if (!id && preset) { $('#se_cat').value = 'Other'; seGuess(); if (curShop() != null) $('#se_shop').value = curShop(); setTimeout(() => { $('#se_qty').focus(); $('#se_qty').select(); }, 50); }
+  else if (!id) setTimeout(() => $('#se_text').focus(), 50);
 }
 function seGuess() {
   const t = $('#se_text').value.trim(), last = S.history.slice().reverse().find(h => h.text.toLowerCase() === t.toLowerCase());
