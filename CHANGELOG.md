@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-15.1
+- Shopping list rebuilt: shop, item, category (auto-guessed, editable), tag, quantity, price each and an in-basket tick box
+- Running total bar: items in basket as a fraction of the list, basket cost, list total; filters by shop
+- Checkout: records a journal entry (date, shop, spend by category, total, optional actual amount paid), moves the items to History and can add them to the Inventory
+- Journal tab: month/year totals, search, sort, expand an entry, shop it again, CSV export
+- History tab: every item bought, search and sort on all fields, "each item once" view, tick items to add to the current list or a new list, CSV export
+- Copying a recipe to the list tags each item with the recipe name
+- Existing list items are converted automatically; categories editable in Settings
+
 ## 2026-12-14.1
 - New Inventory tab: fridge, freezer, dry store and wine rack (places editable in Settings) with item, quantity, unit, price, date bought and use-by / drink-by date
 - Use-by warnings (expired / within 3 days) with a count on the tab, "Use soon" filter, search and sorting, total value

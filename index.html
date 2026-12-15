@@ -117,6 +117,11 @@ th{color:var(--acc2)}
 .ub{display:inline-block;border-radius:6px;padding:0 6px;font-size:.74rem;font-weight:700}
 .ub.bad{background:#f6d4d4;color:var(--danger)}.ub.soon{background:#fde9c8;color:#8a5a10}.ub.ok{background:#e4eedb;color:var(--ok)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cartbar{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:19;display:flex;gap:10px;align-items:center;background:#fffaf0;border-top:2px solid var(--ok);padding:8px 12px;box-shadow:0 -2px 8px rgba(0,0,0,.08);max-width:760px;margin:0 auto}
+.cartbar .bar{height:6px;background:var(--chip);border-radius:3px;margin:4px 0;overflow:hidden}.cartbar .bar span{display:block;height:100%;background:var(--ok)}
+body.has-cart .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
+body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+.btn:disabled{opacity:.45}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3b2a1e;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;font-size:.9rem;max-width:90vw;text-align:center}
 .banner{background:#fde9c8;border:1px solid #e8c58a;border-radius:12px;padding:10px;margin-bottom:10px;font-size:.9rem}
 .empty{text-align:center;padding:30px 10px;color:var(--muted)}
@@ -139,7 +144,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-14.1';
+const VERSION = '2026-12-15.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -186,7 +191,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 
 /* ---------- data ---------- */
 function blank() {
-  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [],
+  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], journal: [], history: [],
     settings: { slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
     meta: { created: nowIso(), lastBackup: null } };
 }
@@ -203,21 +208,38 @@ function normalise(d) {
   d.settings = Object.assign(b.settings, d.settings || {});
   d.meta = Object.assign(b.meta, d.meta || {});
   d.plan = d.plan && typeof d.plan === 'object' ? d.plan : {};
-  d.shopping = Array.isArray(d.shopping) ? d.shopping : [];
+  d.shopping = Array.isArray(d.shopping) ? d.shopping.map(fixShop) : [];
+  d.journal = Array.isArray(d.journal) ? d.journal : [];
+  d.history = Array.isArray(d.history) ? d.history : [];
   d.inventory = Array.isArray(d.inventory) ? d.inventory.map(fixInv) : [];
   d.recipes = (d.recipes || []).map(fixRecipe);
   return d;
 }
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.recipes)) return normalise(d); } catch (e) {}
+  const raw = localStorage.getItem(KEY);
+  try { const d = JSON.parse(raw); if (d && Array.isArray(d.recipes)) return normalise(d); }
+  catch (e) { if (raw) { localStorage.setItem(KEY + '.rescue', raw); alert('Cooking could not read its saved data (' + e.message + '). A copy has been kept safe – please do not add anything until it has been recovered.'); } }
   return blank();
 }
+const DEF_CATS = ['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Food cupboard', 'Frozen', 'Drinks', 'Household', 'Toiletries', 'Other'];
+const CAT_RULES = [
+  ['Frozen', /\b(frozen|ice ?cream|ice lollies)\b/],
+  ['Household', /\b(kitchen roll|toilet (roll|paper)|bin bags?|washing|detergent|foil|cling ?film|sponges?|bleach|dishwasher|fabric conditioner|batteries|light ?bulbs?|baking paper|parchment)\b/],
+  ['Toiletries', /\b(shampoo|conditioner|toothpaste|toothbrush|soap|shower gel|deodorant|razors?|tissues|plasters)\b/],
+  ['Drinks', /\b(wine|beer|lager|cider|juice|squash|water|coffee|tea ?bags?|gin|vodka|whisky|prosecco|champagne|cola|lemonade|tonic|rioja|merlot|sauvignon)\b/],
+  ['Food cupboard', /\b(ground|black pepper|white pepper|peppercorns|salt|dried|tinned|tins?|cans?|stock( cubes?| pots?)?|flour|sugar|rice|pasta|spaghetti|noodles|oil|vinegar|beans|lentils|chickpeas|spices?|cumin|paprika|cinnamon|oregano|honey|jam|syrup|cereal|oats|sauce|ketchup|mayonnaise|mustard|harissa|paste|baking powder|bicarbonate|vanilla|cocoa|chocolate|nuts|almonds|raisins|sultanas|dates|crackers|biscuits|crisps|stock)\b/],
+  ['Meat & fish', /\b(chicken|beef|pork|lamb|mince|bacon|sausages?|ham|turkey|duck|salmon|cod|haddock|fish|prawns?|tuna|steaks?|chorizo|pancetta|gammon|mackerel|venison)\b/],
+  ['Dairy & eggs', /\b(milk|butter|cheese|cheddar|parmesan|cream|cr[eè]me fra[iî]che|yoghurt|yogurt|eggs?|mozzarella|feta|halloumi|ricotta|mascarpone)\b/],
+  ['Bakery', /\b(bread|loaf|rolls|baguette|wraps?|tortillas?|croissants?|pittas?|naan|bagels?|crumpets|muffins)\b/],
+  ['Fruit & veg', /\b(apples?|bananas?|lemons?|limes?|oranges?|onions?|shallots?|garlic|potato(es)?|carrots?|tomato(es)?|lettuces?|peppers?|spinach|mushrooms?|courgettes?|broccoli|cauliflower|cabbage|leeks?|celery|cucumbers?|avocados?|berries|strawberr(y|ies)|raspberr(y|ies)|blueberr(y|ies)|grapes|coriander|parsley|basil|mint|thyme|rosemary|sage|dill|chives|ginger|chillies|chilli|peas|beans|salad|rocket|aubergines?|squash|parsnips?|swede|sweet potato(es)?|pears?|plums?|melon|kale|herbs?|spring onions?)\b/]
+];
+const guessCat = t => { const l = t.toLowerCase(); for (const [c, re] of CAT_RULES) if (re.test(l)) return c; return 'Other'; };
 let S = load();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { alert('Could not save – storage may be full. Please back up and remove large images.'); }
 }
-let ui = Object.assign({ q: '', scope: 'all', sort: 'added-desc', tags: [], fav: false, weekOffset: 0, convTab: 'weight', importTab: 'find', shopSort: 'added' },
+let ui = Object.assign({ q: '', scope: 'all', sort: 'added-desc', tags: [], fav: false, weekOffset: 0, convTab: 'weight', importTab: 'find', shopSort: 'category' },
   (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
 ui.scale = {};
 function saveUi() { const { q, scale, ...keep } = ui; localStorage.setItem(UIKEY, JSON.stringify(keep)); }
@@ -262,7 +284,7 @@ function render() {
   const [v, arg] = h.split('/');
   const tab = ['recipe', 'edit', 'import'].includes(v) ? 'recipes' : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  closeModal();
+  closeModal(); document.body.classList.remove('has-cart');
   const views = { stock: viewStock, recipes: viewRecipes, recipe: viewRecipe, edit: viewEdit, import: viewImport, plan: viewPlan, shop: viewShop, convert: viewConvert, data: viewData };
   (views[v] || viewRecipes)(arg);
   stockBadge();
@@ -927,12 +949,20 @@ function parseText(text) {
 }
 
 /* ================= SHOPPING ================= */
-function addShopping(lines, from) {
+const cats = () => S.settings.categories && S.settings.categories.length ? S.settings.categories : DEF_CATS;
+function fixShop(i) {
+  const x = Object.assign({ id: uid(), text: '', shop: '', category: '', tag: '', qty: 1, price: '', done: false, added: Date.now() }, i || {});
+  if (!x.tag && x.from && x.from !== 'Inventory') x.tag = x.from; delete x.from;
+  if (!x.category) x.category = guessCat(x.text);
+  return x;
+}
+const lineCost = i => (+i.price || 0) * (+i.qty || 1);
+function addShopping(lines, tag, extra) {
   let n = 0, skip = 0;
   lines.forEach(l => {
-    l = l.trim(); if (!l || isHeading(l)) return;
+    l = String(l).trim(); if (!l || isHeading(l)) return;
     if (S.shopping.some(i => !i.done && i.text.toLowerCase() === l.toLowerCase())) { skip++; return; }
-    S.shopping.push({ id: uid(), text: l, done: false, from: from || '', added: Date.now() }); n++;
+    S.shopping.push(fixShop(Object.assign({ text: l, tag: tag === 'Inventory' ? '' : (tag || ''), shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : (S.settings.lastShop || '') }, extra || {}))); n++;
   });
   save(); return [n, skip];
 }
@@ -941,52 +971,252 @@ function shopFromRecipe(id) {
   const items = r.ingredients.filter(l => !isHeading(l)).map(l => scaleLine(l, f));
   if (!items.length) { toast('This recipe has no ingredients'); return; }
   const have = items.map(stockMatch), nHave = have.filter(Boolean).length;
-  openModal(`<h3>Add to shopping list</h3><p class="muted">Untick anything you already have.${nHave ? ` ${nHave} item${nHave === 1 ? ' looks' : 's look'} to be in your inventory and ${nHave === 1 ? 'is' : 'are'} unticked.` : ''}</p>
+  openModal(`<h3>Copy to shopping list</h3><p class="muted">Items are tagged “${esc(r.title)}”. Untick anything you already have.${nHave ? ` ${nHave} item${nHave === 1 ? ' looks' : 's look'} to be in your inventory and ${nHave === 1 ? 'is' : 'are'} unticked.` : ''}</p>
     <div class="row mb"><button class="btn sm" onclick="document.querySelectorAll('#shopPick input').forEach(c=>c.checked=true)">Tick all</button><button class="btn sm" onclick="document.querySelectorAll('#shopPick input').forEach(c=>c.checked=false)">Untick all</button></div>
-    <div class="pick" id="shopPick">${items.map((l, i) => `<label><input type="checkbox" ${have[i] ? '' : 'checked'} value="${i}"><span>${esc(l)}${have[i] ? `<div class="small" style="color:var(--ok)">✓ ${esc(have[i].name)} in ${esc(have[i].loc)}</div>` : ''}</span></label>`).join('')}</div>
-    <button class="btn primary block mt" id="shopGo">🛒 Add ticked items</button>`);
+    <div class="pick" id="shopPick">${items.map((l, i) => `<label><input type="checkbox" ${have[i] ? '' : 'checked'} value="${i}"><span>${esc(l)}<div class="muted small">${esc(guessCat(l))}${have[i] ? ` · <span style="color:var(--ok)">✓ ${esc(have[i].name)} in ${esc(have[i].loc)}</span>` : ''}</div></span></label>`).join('')}</div>
+    <label for="srShop">Shop</label><input id="srShop" list="dlShops" value="${esc(S.settings.lastShop || '')}" placeholder="e.g. Waitrose">${shopsDatalist()}
+    <button class="btn primary block mt" id="shopGo">🛒 Copy ticked items</button>`);
   $('#shopGo').onclick = () => {
     const sel = [...document.querySelectorAll('#shopPick input:checked')].map(c => items[+c.value]);
-    const [n, skip] = addShopping(sel, r.title); closeModal();
-    toast(`Added ${n} item${n === 1 ? '' : 's'}${skip ? ` (${skip} already on list)` : ''}`);
+    const shop = $('#srShop').value.trim();
+    const [n, skip] = addShopping(sel, r.title, shop ? { shop } : null); closeModal();
+    toast(`Copied ${n} item${n === 1 ? '' : 's'}${skip ? ` (${skip} already on list)` : ''}`);
   };
 }
+const allShops = () => uniq([S.settings.lastShop, ...S.shopping.map(i => i.shop), ...S.journal.map(j => j.shop), 'Waitrose', 'Tesco', 'Aldi', 'Sainsbury\'s', 'Lidl', 'M&S', 'Co-op'].filter(Boolean));
+const allTags = () => uniq([...S.shopping.map(i => i.tag), ...S.history.map(i => i.tag)].filter(Boolean)).sort();
+function shopsDatalist() { return `<datalist id="dlShops">${allShops().map(s => `<option value="${esc(s)}">`).join('')}</datalist>`; }
+const SHOP_SORTS = [['added', 'Order added'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['qty', 'Quantity'], ['price', 'Price – highest'], ['basket', 'In basket last']];
+const shopHay = i => [i.text, i.shop, i.category, i.tag, i.qty, i.price === '' ? '' : (+i.price).toFixed(2)].join(' ').toLowerCase();
+function sortItems(list, key, dateKey) {
+  const s = {
+    added: (a, b) => (a.added || 0) - (b.added || 0), text: (a, b) => a.text.localeCompare(b.text),
+    category: (a, b) => cats().indexOf(a.category) - cats().indexOf(b.category) || a.category.localeCompare(b.category) || a.text.localeCompare(b.text),
+    shop: (a, b) => (a.shop || '~').localeCompare(b.shop || '~') || a.text.localeCompare(b.text), tag: (a, b) => (a.tag || '~').localeCompare(b.tag || '~') || a.text.localeCompare(b.text),
+    qty: (a, b) => (+b.qty || 0) - (+a.qty || 0), price: (a, b) => lineCost(b) - lineCost(a), basket: (a, b) => (a.done - b.done) || (a.added || 0) - (b.added || 0),
+    'date-desc': (a, b) => (b[dateKey] || '').localeCompare(a[dateKey] || '') || a.text.localeCompare(b.text), 'date-asc': (a, b) => (a[dateKey] || '').localeCompare(b[dateKey] || '')
+  };
+  return list.sort(s[key] || s.added);
+}
+const groupOf = (i, key) => key === 'category' ? i.category || 'Other' : key === 'shop' ? i.shop || 'No shop set' : key === 'tag' ? i.tag || 'Untagged' : null;
 function viewShop() {
-  setHeader('Shopping list', { actions: [['📤 Share', 'shareShop()']] });
-  const todo = S.shopping.filter(i => !i.done), done = S.shopping.filter(i => i.done);
-  const sortFn = ui.shopSort === 'az' ? (a, b) => a.text.localeCompare(b.text) : ui.shopSort === 'recipe' ? (a, b) => (a.from || '~').localeCompare(b.from || '~') || a.added - b.added : (a, b) => a.added - b.added;
-  const item = i => `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="Got it">
-      <div class="t" onclick="toggleShop('${i.id}')">${esc(i.text)}${i.from && ui.shopSort !== 'recipe' ? `<div class="muted small">${esc(i.from)}</div>` : ''}</div>
-      <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem" onclick="editShop('${i.id}')" aria-label="Edit">✎</button></div>`;
-  let list = '', grp = null;
-  for (const i of todo.sort(sortFn)) {
-    if (ui.shopSort === 'recipe') { const g = i.from || 'Other items'; if (g !== grp) { list += `<div class="group-h">${esc(g)}</div>`; grp = g; } }
-    list += item(i);
+  ui.shopTab = ui.shopTab || 'list';
+  setHeader('Shopping', { actions: ui.shopTab === 'list' ? [['＋ Add', 'shopEdit()'], ['📤', 'shareShop()']] : [] });
+  const t = ui.shopTab;
+  main.innerHTML = `<div class="seg">
+      <button class="${t === 'list' ? 'on' : ''}" onclick="ui.shopTab='list';saveUi();viewShop()">🛒 List <small class="muted">${S.shopping.length}</small></button>
+      <button class="${t === 'journal' ? 'on' : ''}" onclick="ui.shopTab='journal';saveUi();viewShop()">📒 Journal <small class="muted">${S.journal.length}</small></button>
+      <button class="${t === 'history' ? 'on' : ''}" onclick="ui.shopTab='history';saveUi();viewShop()">🕘 History</button></div><div id="shopBody"></div>`;
+  document.body.classList.toggle('has-cart', t === 'list');
+  ({ list: shopList, journal: viewJournal, history: viewHistory })[t]();
+}
+function shopList() {
+  const shops = uniq(S.shopping.map(i => i.shop).filter(Boolean)).sort();
+  if (ui.shopFilter && ui.shopFilter !== 'All' && !shops.includes(ui.shopFilter)) ui.shopFilter = 'All';
+  $('#shopBody').innerHTML = `
+    <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Quick add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">Add</button></form>
+    <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
+    <div class="row mt">
+      <select aria-label="Shop" onchange="ui.shopFilter=this.value;saveUi();renderShopItems()">${opts([['All', 'All shops'], ...shops], ui.shopFilter || 'All')}</select>
+      <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS, SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
+    </div>
+    <div id="shopItems" class="mt"></div>
+    <div class="grid2"><button class="btn" onclick="untickAll()">Untick all</button><button class="btn danger" onclick="clearShop()">Clear list</button></div>
+    <div id="cartBar"></div>`;
+  renderShopItems();
+}
+function shopVisible() {
+  const q = (ui.shopQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), f = ui.shopFilter || 'All';
+  return S.shopping.filter(i => (f === 'All' || i.shop === f) && q.every(w => shopHay(i).includes(w)));
+}
+function renderShopItems() {
+  const key = SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category';
+  const list = sortItems(shopVisible(), key);
+  let h = '', grp = null;
+  for (const i of list) {
+    const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
+    const meta = [key !== 'category' && i.category, key !== 'tag' && i.tag && '🏷 ' + i.tag, key !== 'shop' && i.shop].filter(Boolean).join(' · ');
+    h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
+      <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
+      <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div></div>`;
   }
-  main.innerHTML = `
-    <form class="row" onsubmit="event.preventDefault();addShopItem()"><input id="si" placeholder="Add an item…" autocomplete="off"><button class="btn primary nf" type="submit">Add</button></form>
-    <div class="row mt"><select onchange="ui.shopSort=this.value;saveUi();viewShop()">${opts([['added', 'Order added'], ['az', 'A–Z'], ['recipe', 'Group by recipe']], ui.shopSort)}</select></div>
-    <div class="card mt">${todo.length ? list : '<div class="empty">Nothing to buy 🎉<br><span class="small">Add items above, or from a recipe or the planner.</span></div>'}</div>
-    ${done.length ? `<div class="card"><h3>In the basket (${done.length})</h3>${done.map(item).join('')}</div>` : ''}
+  $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.length ? 'Nothing matches.' : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
+  cartBar();
+}
+function cartBar() {
+  const el = $('#cartBar'); if (!el) return;
+  const vis = shopVisible(), inB = vis.filter(i => i.done);
+  const tot = vis.reduce((t, i) => t + lineCost(i), 0), bt = inB.reduce((t, i) => t + lineCost(i), 0);
+  const pct = vis.length ? Math.round(inB.length / vis.length * 100) : 0;
+  el.innerHTML = `<div class="cartbar"><div style="flex:1;min-width:0">
+      <div><b>🧺 ${inB.length} / ${vis.length}</b> in basket · <b>${money(bt) || '£0.00'}</b></div>
+      <div class="bar"><span style="width:${pct}%"></span></div>
+      <div class="muted small">List total ${money(tot) || '£0.00'}${vis.some(i => i.price === '') ? ' (some items unpriced)' : ''}</div></div>
+    <button class="btn ok nf" onclick="checkout()" ${inB.length ? '' : 'disabled'}>Checkout</button></div>`;
+}
+function quickAdd() { const el = $('#si'); const v = el.value.trim(); if (!v) return;
+  const last = S.history.slice().reverse().find(h => h.text.toLowerCase() === v.toLowerCase());
+  addShopping([v], '', last ? { category: last.category, price: last.price, shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : last.shop || S.settings.lastShop || '' } : null);
+  shopList(); $('#si').focus(); }
+function toggleShop(id) { const i = S.shopping.find(x => x.id === id); if (!i) return; i.done = !i.done; save(); renderShopItems(); }
+function shopEdit(id) {
+  const i = id ? S.shopping.find(x => x.id === id) : fixShop({ shop: ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : (S.settings.lastShop || ''), category: '' }); if (!i) return;
+  openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
+    <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
+    <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
-      <button class="btn" onclick="clearShop(true)" ${done.length ? '' : 'disabled'}>Remove ticked</button>
-      <button class="btn danger" onclick="clearShop(false)" ${S.shopping.length ? '' : 'disabled'}>Clear whole list</button>
-    </div>`;
+      <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
+      <div><label for="se_price">Price each (£)</label><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div>
+      <div><label for="se_shop">Shop</label><input id="se_shop" list="dlShops" value="${esc(i.shop)}"></div>
+      <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
+    </div>
+    ${shopsDatalist()}
+    <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px"> In basket</label>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
+      <button class="btn primary" onclick="shopSave(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  if (!id) setTimeout(() => $('#se_text').focus(), 50);
 }
-function addShopItem() { const el = $('#si'); const v = el.value.trim(); if (!v) return; addShopping([v], ''); viewShop(); $('#si').focus(); }
-function toggleShop(id) { const i = S.shopping.find(x => x.id === id); if (i) { i.done = !i.done; save(); viewShop(); } }
-function editShop(id) {
-  const i = S.shopping.find(x => x.id === id); if (!i) return;
-  openModal(`<h3>Edit item</h3><input id="se" value="${esc(i.text)}"><div class="grid2 mt"><button class="btn danger" id="sdel">Delete</button><button class="btn primary" id="ssave">Save</button></div>`);
-  $('#ssave').onclick = () => { const v = $('#se').value.trim(); if (v) i.text = v; save(); closeModal(); viewShop(); };
-  $('#sdel').onclick = () => { S.shopping = S.shopping.filter(x => x.id !== id); save(); closeModal(); viewShop(); };
+function seGuess() {
+  const t = $('#se_text').value.trim(), last = S.history.slice().reverse().find(h => h.text.toLowerCase() === t.toLowerCase());
+  if (last) { $('#se_cat').value = last.category; if ($('#se_price').value === '' && last.price !== '') $('#se_price').value = last.price; if (!$('#se_shop').value) $('#se_shop').value = last.shop; }
+  else if ($('#se_cat').value === 'Other') $('#se_cat').value = guessCat(t);
 }
-function clearShop(onlyDone) {
-  if (!onlyDone && !confirm('Clear the whole shopping list?')) return;
-  S.shopping = onlyDone ? S.shopping.filter(i => !i.done) : []; save(); viewShop();
+function shopSave(id, another) {
+  const text = $('#se_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
+  const v = { text, qty: $('#se_qty').value === '' ? 1 : +$('#se_qty').value, price: $('#se_price').value === '' ? '' : +$('#se_price').value,
+    shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), done: $('#se_done').checked };
+  if (id) Object.assign(S.shopping.find(x => x.id === id), v); else S.shopping.push(fixShop(v));
+  if (v.shop) S.settings.lastShop = v.shop;
+  save(); closeModal(); viewShop();
+  if (another) shopEdit(); else toast(id ? 'Saved' : 'Added ' + text);
 }
-function shopText() { return 'Shopping list\n' + S.shopping.filter(i => !i.done).map(i => '☐ ' + i.text).join('\n'); }
-function shareShop() { if (!S.shopping.some(i => !i.done)) { toast('List is empty'); return; } shareText('Shopping list', shopText()); }
+function shopDelete(id) { S.shopping = S.shopping.filter(x => x.id !== id); save(); closeModal(); viewShop(); }
+function untickAll() { shopVisible().forEach(i => i.done = false); save(); renderShopItems(); }
+function clearShop() {
+  const vis = shopVisible(); if (!vis.length) return;
+  if (!confirm(`Remove ${vis.length === S.shopping.length ? 'all ' + vis.length : 'these ' + vis.length} item${vis.length === 1 ? '' : 's'} from the list?`)) return;
+  const ids = new Set(vis.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id)); save(); viewShop();
+}
+function shopText() {
+  const list = sortItems(shopVisible().filter(i => !i.done), 'category'); let g = null, out = 'Shopping list' + (ui.shopFilter && ui.shopFilter !== 'All' ? ' – ' + ui.shopFilter : '');
+  list.forEach(i => { if (i.category !== g) { out += '\n\n' + i.category.toUpperCase(); g = i.category; } out += '\n☐ ' + (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text; });
+  return out;
+}
+function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing left to buy'); return; } shareText('Shopping list', shopText()); }
+/* --- checkout → journal + history --- */
+function checkout() {
+  const basket = shopVisible().filter(i => i.done); if (!basket.length) return;
+  const cnt = {}; basket.forEach(i => { if (i.shop) cnt[i.shop] = (cnt[i.shop] || 0) + 1; });
+  const shop = ui.shopFilter && ui.shopFilter !== 'All' ? ui.shopFilter : Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || S.settings.lastShop || '';
+  const byCat = {}; basket.forEach(i => byCat[i.category || 'Other'] = (byCat[i.category || 'Other'] || 0) + lineCost(i));
+  const total = basket.reduce((t, i) => t + lineCost(i), 0), unpriced = basket.filter(i => i.price === '').length;
+  openModal(`<h3>Checkout</h3>
+    <div class="grid2"><div><label for="co_shop">Shop</label><input id="co_shop" list="dlShops" value="${esc(shop)}">${shopsDatalist()}</div>
+    <div><label for="co_date">Date</label><input id="co_date" type="date" value="${isoDay(new Date())}"></div></div>
+    <div class="card mt"><table>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td style="text-align:right">${money(v)}</td></tr>`).join('')}
+      <tr><th>Total · ${basket.length} item${basket.length === 1 ? '' : 's'}</th><th style="text-align:right">${money(total)}</th></tr></table>
+      ${unpriced ? `<p class="hint">⚠️ ${unpriced} item${unpriced === 1 ? ' has' : 's have'} no price and count as £0 – tap Cancel and add prices if you want them included.</p>` : ''}</div>
+    <label for="co_actual">Actual amount paid (optional – e.g. from the receipt)</label><input id="co_actual" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(total || 0).toFixed(2)}">
+    <label style="display:flex;gap:10px;align-items:center;font-size:.95rem;color:var(--ink)"><input type="checkbox" id="co_inv" style="width:22px;height:22px"> Also add these items to the inventory</label>
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="coGo">✓ Complete checkout</button></div>`);
+  $('#coGo').onclick = () => {
+    const shopV = $('#co_shop').value.trim() || 'Unknown shop', date = $('#co_date').value || isoDay(new Date()), actual = $('#co_actual').value;
+    const jid = uid();
+    const items = basket.map(i => ({ id: uid(), text: i.text, shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
+    S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
+    S.history.push(...items);
+    if ($('#co_inv').checked) items.forEach(i => S.inventory.push(fixInv({ name: i.text, qty: i.qty, price: i.price === '' ? '' : Math.round(lineCost(i) * 100) / 100, bought: date,
+      loc: i.category === 'Frozen' ? 'Freezer' : /Meat|Dairy|Fruit/.test(i.category) ? 'Fridge' : /wine|rioja|merlot|prosecco|champagne/i.test(i.text) ? 'Wine rack' : 'Dry store' })));
+    const ids = new Set(basket.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id));
+    S.settings.lastShop = shopV; save(); closeModal(); stockBadge();
+    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}`);
+  };
+}
+const JRN_SORTS = [['date-desc', 'Newest first'], ['date-asc', 'Oldest first'], ['total-desc', 'Biggest spend'], ['total-asc', 'Smallest spend'], ['shop', 'Shop A–Z'], ['count', 'Most items']];
+const jTotal = j => j.actual !== '' && j.actual != null ? +j.actual : +j.total;
+function viewJournal() {
+  const q = (ui.jrnQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let list = S.journal.filter(j => q.every(w => [j.date, fmtDate(j.date), j.shop, Object.keys(j.byCategory).join(' '), j.items.map(i => i.text + ' ' + (i.tag || '')).join(' '), jTotal(j).toFixed(2)].join(' ').toLowerCase().includes(w)));
+  const s = { 'date-desc': (a, b) => b.date.localeCompare(a.date) || (b.created || '').localeCompare(a.created || ''), 'date-asc': (a, b) => a.date.localeCompare(b.date),
+    'total-desc': (a, b) => jTotal(b) - jTotal(a), 'total-asc': (a, b) => jTotal(a) - jTotal(b), shop: (a, b) => a.shop.localeCompare(b.shop) || b.date.localeCompare(a.date), count: (a, b) => b.count - a.count };
+  list.sort(s[ui.jrnSort] || s['date-desc']);
+  const ym = isoDay(new Date()).slice(0, 7), yr = ym.slice(0, 4);
+  const sum = f => S.journal.filter(f).reduce((t, j) => t + jTotal(j), 0);
+  $('#shopBody').innerHTML = `
+    <div class="card"><div class="res" style="margin:0"><div>This month</div><div>${money(sum(j => j.date.startsWith(ym)))}</div><div>This year</div><div>${money(sum(j => j.date.startsWith(yr)))}</div>
+      ${list.length !== S.journal.length ? `<div>Shown below (${list.length})</div><div>${money(list.reduce((t, j) => t + jTotal(j), 0))}</div>` : ''}</div></div>
+    <input type="search" placeholder="Search date, shop, category, item, tag…" value="${esc(ui.jrnQ || '')}" oninput="ui.jrnQ=this.value;clearTimeout(window._jt);window._jt=setTimeout(()=>{viewJournal();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
+    <div class="row mt"><select onchange="ui.jrnSort=this.value;saveUi();viewJournal()">${opts(JRN_SORTS, ui.jrnSort || 'date-desc')}</select></div>
+    <div class="mt">${list.map(j => `<div class="card">
+      <div class="row between" onclick="ui.openJ=ui.openJ==='${j.id}'?'':'${j.id}';viewJournal()" style="cursor:pointer">
+        <div><b>${esc(j.shop)}</b><div class="muted small">${parseDay(j.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${j.count} item${j.count === 1 ? '' : 's'}</div></div>
+        <div class="nf" style="text-align:right"><b>${money(jTotal(j))}</b>${j.actual !== '' && j.actual != null && Math.abs(j.actual - j.total) > .005 ? `<div class="muted small">items ${money(j.total)}</div>` : ''}</div></div>
+      ${ui.openJ === j.id ? `<table class="mt">${Object.entries(j.byCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td style="text-align:right">${money(v)}</td></tr>`).join('')}</table>
+        <h3 class="mt" style="margin-top:12px">Items</h3><table>${j.items.map(i => `<tr><td>${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}${i.tag ? `<div class="muted small">🏷 ${esc(i.tag)}</div>` : ''}</td><td class="muted small">${esc(i.category)}</td><td style="text-align:right">${i.price === '' ? '–' : money(lineCost(i))}</td></tr>`).join('')}</table>
+        <div class="grid2 mt"><button class="btn" onclick="relist('${j.id}')">🛒 Shop these again</button><button class="btn danger" onclick="delJournal('${j.id}')">🗑 Delete entry</button></div>` : ''}
+    </div>`).join('') || `<div class="empty">${S.journal.length ? 'Nothing matches.' : 'No shops yet. Tick items into your basket and press <b>Checkout</b> to record a shop here.'}</div>`}</div>
+    ${S.journal.length ? `<button class="btn block" onclick="exportJournal()">⬇️ Export journal (.csv)</button>` : ''}`;
+}
+function relist(jid) { const j = S.journal.find(x => x.id === jid); addFromHistory(j.items.map(i => Object.assign({}, i, { shop: j.shop }))); }
+function delJournal(jid) {
+  if (!confirm('Delete this shop from the journal? Its items are removed from History too.')) return;
+  S.journal = S.journal.filter(j => j.id !== jid); S.history = S.history.filter(h => h.journalId !== jid); save(); viewJournal();
+}
+const HIST_SORTS = [['date-desc', 'Newest bought'], ['date-asc', 'Oldest bought'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['price', 'Price – highest'], ['qty', 'Quantity'], ['count', 'Most often bought']];
+let histSel = new Set();
+function viewHistory() {
+  const q = (ui.histQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let list = S.history.filter(h => q.every(w => (shopHay(h) + ' ' + h.date + ' ' + fmtDate(h.date)).toLowerCase().includes(w)));
+  const times = {}; S.history.forEach(h => { const k = h.text.toLowerCase(); times[k] = (times[k] || 0) + 1; });
+  if (ui.histUnique !== false) { const seen = new Map(); list.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(h => { const k = h.text.toLowerCase(); if (!seen.has(k)) seen.set(k, h); }); list = [...seen.values()]; }
+  const key = ui.histSort || 'date-desc';
+  if (key === 'count') list.sort((a, b) => times[b.text.toLowerCase()] - times[a.text.toLowerCase()] || a.text.localeCompare(b.text)); else sortItems(list, key, 'date');
+  let h = '', grp = null;
+  for (const i of list) {
+    const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
+    const n = times[i.text.toLowerCase()];
+    h += `<label class="shop-item" style="margin:0;font-weight:400;font-size:1rem;color:var(--ink)"><input type="checkbox" ${histSel.has(i.id) ? 'checked' : ''} onchange="histSel[this.checked?'add':'delete']('${i.id}');histCount()">
+      <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div></div>
+      <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div></label>`;
+  }
+  $('#shopBody').innerHTML = `
+    <input type="search" placeholder="Search item, shop, category, tag, date, price…" value="${esc(ui.histQ || '')}" oninput="ui.histQ=this.value;clearTimeout(window._ht);window._ht=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
+    <div class="row mt"><select onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS, key)}</select>
+      <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button></div>
+    <div class="row mt"><button class="btn sm" onclick="document.querySelectorAll('#histList input').forEach(c=>{c.checked=true;c.onchange()})">Select all</button><button class="btn sm" onclick="histSel.clear();viewHistory()">Select none</button></div>
+    <div class="card mt" id="histList" style="padding:2px 10px">${h || `<div class="empty">${S.history.length ? 'Nothing matches.' : 'Items appear here after you check out a shop.'}</div>`}</div>
+    <button class="btn primary block" id="histGo" onclick="histToList()"></button>
+    ${S.history.length ? `<button class="btn block mt" onclick="exportHistory()">⬇️ Export history (.csv)</button>` : ''}`;
+  histCount();
+}
+function histCount() { const b = $('#histGo'); if (!b) return; const n = histSel.size; b.disabled = !n; b.textContent = n ? `🛒 Add ${n} selected to a shopping list` : 'Tick items to add them to a shopping list'; }
+function histToList() { const items = S.history.filter(h => histSel.has(h.id)); if (items.length) addFromHistory(items); }
+function addFromHistory(items) {
+  const doAdd = fresh => {
+    if (fresh) S.shopping = [];
+    let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && i.text.toLowerCase() === h.text.toLowerCase())) return;
+      S.shopping.push(fixShop({ text: h.text, qty: h.qty, price: h.price, shop: h.shop, category: h.category, tag: h.tag })); n++; });
+    save(); histSel.clear(); closeModal(); ui.shopTab = 'list'; ui.shopFilter = 'All'; saveUi(); viewShop(); toast(`Added ${n} item${n === 1 ? '' : 's'} to the list`);
+  };
+  if (!S.shopping.length) { doAdd(false); return; }
+  openModal(`<h3>Add ${items.length} item${items.length === 1 ? '' : 's'}</h3><div class="menu-list">
+    <button id="afNew">🆕 <b>Start a new list</b><div class="muted">Clears the ${S.shopping.length} item${S.shopping.length === 1 ? '' : 's'} on the current list first</div></button>
+    <button id="afAdd">➕ <b>Add to the current list</b></button><button onclick="closeModal()">Cancel</button></div>`);
+  $('#afNew').onclick = () => doAdd(true); $('#afAdd').onclick = () => doAdd(false);
+}
+function exportJournal() {
+  const all = uniq(S.journal.flatMap(j => Object.keys(j.byCategory)));
+  const rows = [['Date', 'Shop', 'Items', 'Total of items (£)', 'Actual paid (£)', ...all.map(c => c + ' (£)')]];
+  S.journal.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(j => rows.push([j.date, j.shop, j.count, (+j.total).toFixed(2), j.actual === '' || j.actual == null ? '' : (+j.actual).toFixed(2), ...all.map(c => j.byCategory[c] ? j.byCategory[c].toFixed(2) : '')]));
+  download('cooking-shop-journal-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
+function exportHistory() {
+  const rows = [['Date', 'Shop', 'Item', 'Category', 'Tag', 'Quantity', 'Price each (£)', 'Line total (£)']];
+  S.history.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(h => rows.push([h.date, h.shop, h.text, h.category, h.tag, h.qty, h.price === '' ? '' : (+h.price).toFixed(2), h.price === '' ? '' : lineCost(h).toFixed(2)]));
+  download('cooking-shop-history-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
+}
 
 /* ================= PLANNER ================= */
 function weekStartDate(off = ui.weekOffset) {
@@ -1170,7 +1400,7 @@ function viewData() {
   ${stale ? `<div class="banner">💾 ${lb ? 'Your last backup was ' + fmtDate(lb) + '.' : 'You have not made a backup yet.'} Data lives only on this phone – download a backup now and then.</div>` : ''}
   <div class="card"><h3>Summary</h3><div class="res" style="margin:0">
     <div>Recipes</div><div>${S.recipes.length}</div><div>Tags</div><div>${tagCounts().length}</div><div>Planned meals</div><div>${planned}</div>
-    <div>Shopping items</div><div>${S.shopping.length}</div><div>Inventory items</div><div>${S.inventory.length}</div><div>Storage used</div><div>${nf(size / 1024, 1)} KB</div><div>Last backup</div><div>${lb ? fmtDate(lb) : 'Never'}</div></div></div>
+    <div>Shopping items</div><div>${S.shopping.length}</div><div>Inventory items</div><div>${S.inventory.length}</div><div>Shops in journal</div><div>${S.journal.length}</div><div>Storage used</div><div>${nf(size / 1024, 1)} KB</div><div>Last backup</div><div>${lb ? fmtDate(lb) : 'Never'}</div></div></div>
   <div class="card"><h3>Back up &amp; restore</h3>
     <button class="btn primary block" onclick="backup()">⬇️ Download full backup (.json)</button>
     ${navigator.canShare ? `<button class="btn block mt" onclick="backup(true)">📤 Share backup (Drive, email…)</button>` : ''}
@@ -1179,11 +1409,13 @@ function viewData() {
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">Recipes (.csv)</button><button class="btn" onclick="exportTxt()">Recipes (.txt)</button>
     <button class="btn" onclick="exportPlan()">Planner (.csv)</button><button class="btn" onclick="download('shopping-list.txt',shopText())">Shopping (.txt)</button>
-    <button class="btn" onclick="exportStock()">Inventory (.csv)</button></div>
+    <button class="btn" onclick="exportStock()">Inventory (.csv)</button><button class="btn" onclick="exportJournal()">Shop journal (.csv)</button>
+    <button class="btn" onclick="exportHistory()">Shop history (.csv)</button></div>
     <p class="hint">CSV opens in Excel / Google Sheets. The text file is a readable cookbook of every recipe.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_slots">Meals in the planner (comma separated)</label><input id="st_slots" value="${esc(S.settings.slots.join(', '))}">
     <label for="st_locs">Inventory places (comma separated)</label><input id="st_locs" value="${esc(S.settings.locations.join(', '))}">
+    <label for="st_cats">Shopping categories (comma separated)</label><input id="st_cats" value="${esc(cats().join(', '))}">
     <label for="st_ws">Week starts on</label><select id="st_ws">${opts([['1', 'Monday'], ['0', 'Sunday'], ['6', 'Saturday']], String(S.settings.weekStart))}</select>
     <label for="st_px">Website import proxy (optional)</label><input id="st_px" value="${esc(S.settings.proxy)}" placeholder="https://your-proxy/?url={url}">
     <p class="hint">Browsers block apps from reading other websites directly, so imports go through a public relay. You can point this at your own (e.g. a self-hosted CORS proxy on the Pi); {url} is replaced by the page address.</p>
@@ -1219,6 +1451,8 @@ function restoreData(j) {
     inc.recipes.forEach(r => { const ex = R(r.id); if (!ex) { S.recipes.push(r); add++; } else if (r.updated > ex.updated) { Object.assign(ex, r); upd++; } });
     Object.entries(inc.plan).forEach(([k, a]) => { const cur = S.plan[k] = S.plan[k] || []; a.forEach(e => { if (!cur.some(x => x.id === e.id)) cur.push(e); }); });
     inc.shopping.forEach(i => { if (!S.shopping.some(x => x.id === i.id)) S.shopping.push(i); });
+    inc.journal.forEach(j => { if (!S.journal.some(x => x.id === j.id)) S.journal.push(j); });
+    inc.history.forEach(h => { if (!S.history.some(x => x.id === h.id)) S.history.push(h); });
     inc.inventory.forEach(i => { const ex = S.inventory.find(x => x.id === i.id); if (!ex) S.inventory.push(i); else if ((i.updated || 0) > (ex.updated || 0)) Object.assign(ex, i); });
     save(); closeModal(); toast(`Merged: ${add} new, ${upd} updated`); go('recipes'); render();
   };
@@ -1238,6 +1472,7 @@ function exportPlan() {
 function saveSettings() {
   const slots = uniq($('#st_slots').value.split(',').map(s => s.trim()).filter(Boolean));
   S.settings.slots = slots.length ? slots : ['Dinner']; S.settings.weekStart = +$('#st_ws').value;
+  const cs = uniq($('#st_cats').value.split(',').map(s => s.trim()).filter(Boolean)); if (cs.length) S.settings.categories = cs;
   const locs = uniq($('#st_locs').value.split(',').map(s => s.trim()).filter(Boolean)); if (locs.length) S.settings.locations = locs; S.settings.proxy = $('#st_px').value.trim();
   save(); toast('Settings saved'); viewData();
 }
