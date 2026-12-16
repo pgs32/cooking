@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.5';
+const VERSION = '2026-12-16.6';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1143,6 +1143,7 @@ function shopList() {
       <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS.map(([v, l]) => [v, 'Sort: ' + (v === 'aisle' ? 'Aisle order' + (curShop() && layoutFor(curShop()) ? ' (' + curShop() + ')' : '') : l)]), SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
     </div>
     <div id="shopItems" class="mt"></div>
+    <button class="btn block mb" onclick="watchShare()">⌚ Send to watch (Google Keep)</button>
     <div class="grid2"><button class="btn" onclick="untickAll()">Untick all</button><button class="btn danger" onclick="clearShop()">Clear list</button></div>
     <div id="cartBar"></div>`;
   renderShopItems();
@@ -1223,6 +1224,31 @@ function shopText() {
   const list = sortItems(shopVisible().filter(i => !i.done), 'category'); let g = null, out = 'Shopping list' + (curShop() ? ' – ' + curShop() : '');
   list.forEach(i => { if (i.category !== g) { out += '\n\n' + i.category.toUpperCase(); g = i.category; } out += '\n☐ ' + (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text + (i.comment ? ' – ' + i.comment : ''); });
   return out;
+}
+/* Google Keep (with its Wear OS app) turns one-item-per-line text into a tickable checklist */
+async function watchShare() {
+  const key = layoutFor(curShop()) ? 'aisle' : 'category';
+  const list = sortItems(shopVisible().filter(i => !i.done), key);
+  if (!list.length) { toast('Nothing left to buy'); return; }
+  const title = 'Shopping' + (curShop() ? ' – ' + curShop() : '') + ' ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const text = list.map(i => (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text + (i.comment ? ' (' + i.comment.replace(/\s+/g, ' ').slice(0, 40) + ')' : '')).join('\n');
+  if (!localStorage.getItem('cooking.watchTip')) {
+    openModal(`<h3>⌚ Shopping list on your watch</h3>
+      <ol style="padding-left:20px;margin:6px 0">
+        <li>Tap <b>Send</b> below and choose <b>Keep notes</b> (Google Keep).</li>
+        <li>In Keep, tap <b>⋮</b> (or the <b>＋</b> / formatting menu) → <b>Show checkboxes</b> to turn it into a checklist, then go back to save.</li>
+        <li>On your watch, open <b>Keep</b> – the list is there. Tap items to tick them off.</li>
+      </ol>
+      <p class="hint">Tip: add Keep's <b>single note</b> tile on the watch and pick this list so it's one swipe from the watch face. Ticks on the watch don't come back to Cooking – tick the basket here when you get home, or just check out.</p>
+      <button class="btn primary block mt" id="wsGo">📤 Send</button>`);
+    $('#wsGo').onclick = () => { localStorage.setItem('cooking.watchTip', '1'); closeModal(); doWatchShare(title, text); };
+    return;
+  }
+  doWatchShare(title, text);
+}
+async function doWatchShare(title, text) {
+  if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(title + '\n' + text); toast('Copied – paste it into a new Google Keep note'); } catch (e) { download('shopping-list.txt', title + '\n' + text); }
 }
 function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing left to buy'); return; } shareText('Shopping list', shopText()); }
 /* --- checkout → journal + history + inventory --- */

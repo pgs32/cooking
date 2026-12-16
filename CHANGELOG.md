@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-16.6
+- ⌚ Send to watch: shares the items still to buy (for the chosen shop, in aisle order) to Google Keep as one item per line, ready to turn into a checklist that shows on a Wear OS watch
+
 ## 2026-12-16.5
 - New categories: Cheese, plus Rice, Pasta, Curry sauce, Tinned products, Sauces, Coffee, Breakfast cereal, Flour and Eggs to match supermarket aisles; "Dairy & eggs" is now "Dairy"; all in alphabetical order (Other last); automatic guesses updated and current list items re-sorted
 - Shop aisle order: each shop can have its own category order (⚙ Edit shops → 🧭 Aisles); Aldi is set up in walk-round order. Choosing a shop with an aisle order lists its items in that order, with category headings
