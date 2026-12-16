@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.4';
+const VERSION = '2026-12-16.5';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -192,7 +192,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 /* ---------- data ---------- */
 function blank() {
   return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], invArchive: [], journal: [], history: [],
-    settings: { priceMode: 'line', shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
+    settings: { priceMode: 'line', listsV: 5, layouts: { Aldi: ALDI_LAYOUT.slice() }, shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
     meta: { created: nowIso(), lastBackup: null } };
 }
 function fixRecipe(r) {
@@ -233,6 +233,15 @@ function normalise(d) {
     ['Tesco Convenience', 'Co-op'].forEach(n => { if (!d.settings.shops.some(x => x.toLowerCase() === n.toLowerCase())) d.settings.shops.push(n); });
     d.settings.listsV = 4;
   }
+  if (!(d.settings.listsV >= 5)) { // Dec 2026: Cheese + finer aisle categories, "Dairy & eggs" -> "Dairy", Aldi aisle order
+    const ren = c => c === 'Dairy & eggs' ? 'Dairy' : c;
+    if (Array.isArray(d.settings.categories) && d.settings.categories.length) d.settings.categories = sortCats([...d.settings.categories.map(ren), ...NEW_CATS_5, ...ALDI_LAYOUT]);
+    d.shopping.forEach(i => { i.category = ren(i.category); if (['Food cupboard', 'Dairy', 'Other', 'Drink', 'Snacks', 'Seasoning'].includes(i.category)) { const g = guessCat(i.text); if (NEW_CATS_5.includes(g)) i.category = g; } });
+    (d.history || []).forEach(i => i.category = ren(i.category));
+    (d.journal || []).forEach(j => { (j.items || []).forEach(i => i.category = ren(i.category)); if (j.byCategory && j.byCategory['Dairy & eggs'] != null) { j.byCategory.Dairy = (j.byCategory.Dairy || 0) + j.byCategory['Dairy & eggs']; delete j.byCategory['Dairy & eggs']; } });
+    d.settings.layouts = Object.assign({ Aldi: ALDI_LAYOUT.slice() }, d.settings.layouts || {});
+    d.settings.listsV = 5;
+  }
   if (oldPrices) { // convert "price each" to "price for the whole line"
     const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
@@ -251,27 +260,40 @@ function load() {
 const DEF_SHOPS = ['B&M', 'Tesco', 'Tesco Convenience', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's", 'Zubr', 'Co-op'];
 const NEW_CATS_2 = ['Pastry', 'Dried fruit', 'Seasoning', 'Cleaning products', 'Health care', 'Cakes', 'Savoury', 'Snacks', 'Drink', 'Beer', 'Wine', 'Toiletries'];
 const sortCats = a => uniq(a).filter(c => c !== 'Other').sort((x, y) => x.localeCompare(y, 'en-GB', { sensitivity: 'base' })).concat(a.includes('Other') ? ['Other'] : []);
-const DEF_CATS = sortCats(['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
+const NEW_CATS_5 = ['Cheese', 'Eggs', 'Rice', 'Pasta', 'Curry sauce', 'Tinned products', 'Sauces', 'Coffee', 'Breakfast cereal', 'Flour'];
+const ALDI_LAYOUT = ['Fruit & veg', 'Rice', 'Pasta', 'Curry sauce', 'Meat & fish', 'Dairy', 'Cheese', 'Savoury', 'Cakes', 'Tinned products', 'Sauces', 'Snacks', 'Drink', 'Beer', 'Wine',
+  'Toiletries', 'Household', 'Cleaning products', 'Coffee', 'Breakfast cereal', 'Dried fruit', 'Frozen', 'Flour', 'Eggs', 'Bakery'];
+const DEF_CATS = sortCats([...NEW_CATS_5, 'Fruit & veg', 'Meat & fish', 'Dairy', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
   'Drink', 'Beer', 'Wine', 'Cleaning products', 'Household', 'Toiletries', 'Health care', 'Clothing', 'Other']);
 const CAT_RULES = [
   ['Frozen', /\b(frozen|ice ?cream|ice lollies)\b/],
   ['Health care', /\b(paracetamol|ibuprofen|aspirin|plasters|vitamins?|cough|cold ?(and|&) ?flu|antihistamine|lemsip|rennie|gaviscon|first aid|bandages?|thermometer|eye drops|sun ?cream|suncream)\b/],
-  ['Cleaning products', /\b(bleach|detergent|washing (up|powder|liquid|pods|tablets)|dishwasher|fabric conditioner|surface (spray|cleaner)|cleaner|disinfectant|sponges?|scourers?|cloths|dettol|fairy|flash|toilet (cleaner|duck)|limescale|polish|rubber gloves)\b/],
+  ['Cleaning products', /\b(bleach|detergent|washing (up|powder|liquid|pods|tablets)|dishwasher|fabric conditioner|surface (spray|cleaner)|cleaner|disinfectant|sponges?(?! ?(cakes?|puddings?|fingers))|scourers?|cloths|dettol|fairy|flash|toilet (cleaner|duck)|limescale|polish|rubber gloves)\b/],
   ['Clothing', /\b(socks|t-?shirts?|shirts?|jeans|trousers|jumpers?|cardigans?|coats?|jackets?|shoes|trainers|boots|slippers|underwear|pants|knickers|bras?|pyjamas|dress(es)?|skirts?|shorts|hats?|scarf|scarves|gloves|fleece|hoodie|leggings|vests?)\b/],
   ['Household', /\b(kitchen roll|toilet (roll|paper)|bin bags?|foil|cling ?film|batteries|light ?bulbs?|baking paper|parchment|candles|matches)\b/],
   ['Toiletries', /\b(shampoo|conditioner|toothpaste|toothbrush|soap|shower gel|deodorant|razors?|tissues|mouthwash|floss|hand ?wash|moisturiser|cotton (wool|buds))\b/],
   ['Wine', /\b(wine|rioja|merlot|prosecco|champagne|cava|claret|shiraz|malbec|sauvignon|chardonnay|pinot|rosé|rose wine|port|sherry)\b/],
   ['Beer', /\b(beer|lager|ale|cider|stout|ipa|bitter|guinness)\b/],
-  ['Drink', /\b(juice|squash|water|coffee|tea ?bags?|tea|gin|vodka|whisky|rum|brandy|cola|coke|lemonade|tonic|smoothie|cordial|hot chocolate)\b/],
+  ['Coffee', /\b(coffee|espresso|cafeti[eè]re|nescaf[eé]|tea ?bags?|tea)\b/],
+  ['Drink', /\b(juice|squash|water|gin|vodka|whisky|rum|brandy|cola|coke|lemonade|tonic|smoothie|cordial|hot chocolate)\b/],
+  ['Curry sauce', /\b(curry (sauce|paste|kit)|korma|tikka( masala)?|jalfrezi|balti|madras|rogan josh|dopiaza|bhuna|vindaloo|massaman|thai (green|red) curry)\b/],
+  ['Tinned products', /\b(tinned|tins?|cans?|canned|baked beans|chopped tomatoes|plum tomatoes|passata|soup|sweetcorn|chickpeas|kidney beans|butter beans|corned beef|spam|evaporated milk|condensed milk|custard)\b/],
+  ['Sauces', /\b(ketchup|mayo(nnaise)?|mustard|brown sauce|bbq sauce|barbecue sauce|soy sauce|worcestershire|pesto|salad cream|relish|chutney|pasta sauce|stir[- ]fry sauce|gravy|hot sauce|sriracha|dressing|vinegar|sauce)\b/],
   ['Pastry', /\b(pastry|puff|shortcrust|filo|phyllo|vol[- ]au[- ]vents?)\b/],
   ['Cakes', /\b(cakes?|brownies?|muffins?|doughnuts?|donuts?|cupcakes?|flapjacks?|scones?|mince pies?|tarts?|gateau|swiss roll|cheesecake)\b/],
   ['Savoury', /\b(pies?|pasties?|sausage rolls?|quiche|scotch eggs?|pork pies?|samosas?|bhajis?|pakoras?)\b/],
   ['Dried fruit', /\b(raisins|sultanas|currants|dates|prunes|dried (apricots?|figs?|cranberries|mango|fruit)|mixed peel|glac[eé] cherries)\b/],
   ['Snacks', /\b(crisps|biscuits|crackers|popcorn|pretzels|nuts|peanuts|cashews|chocolate( bar)?s?|sweets|cereal bars?|twiglets|nachos|tortilla chips)\b/],
+  ['Cheese', /\b(cheese|cheddar|parmesan|mozzarella|feta|halloumi|brie|camembert|stilton|ricotta|mascarpone|red leicester|wensleydale|gouda|edam|emmental|gruyere|gruyère|manchego|paneer|roquefort|grana padano|cream cheese|philadelphia)\b/],
+  ['Pasta', /\b(pasta|spaghetti|penne|fusilli|farfalle|rigatoni|linguine|tagliatelle|lasagne sheets|macaroni|tortellini|ravioli|gnocchi|noodles|orzo)\b/],
+  ['Eggs', /\b(eggs?)\b/],
+  ['Rice', /\b(rice|basmati|arborio|risotto|jasmine rice|couscous|quinoa|bulgur)\b/],
+  ['Breakfast cereal', /\b(cereal|cornflakes|corn flakes|weetabix|shredded wheat|shreddies|muesli|granola|porridge|oats|bran flakes|rice krispies|cheerios|special k)\b/],
+  ['Flour', /\b(flour|cornflour|yeast|baking powder|bicarbonate|bicarb|icing sugar|caster sugar|granulated sugar|brown sugar|muscovado|sugar|cake mix|baking)\b/],
   ['Seasoning', /\b(salt|black pepper|white pepper|peppercorns|ground \w+|spices?|cumin|paprika|cinnamon|oregano|turmeric|chilli (flakes|powder)|garam masala|curry powder|nutmeg|mixed herbs|dried herbs|stock( cubes?| pots?)|gravy granules|bouillon|seasoning)\b/],
   ['Food cupboard', /\b(ground|black pepper|white pepper|peppercorns|salt|dried|tinned|tins?|cans?|stock( cubes?| pots?)?|flour|sugar|rice|pasta|spaghetti|noodles|oil|vinegar|beans|lentils|chickpeas|spices?|cumin|paprika|cinnamon|oregano|honey|jam|syrup|cereal|oats|sauce|ketchup|mayonnaise|mustard|harissa|paste|baking powder|bicarbonate|vanilla|cocoa|chocolate|nuts|almonds|raisins|sultanas|dates|crackers|biscuits|crisps|stock)\b/],
   ['Meat & fish', /\b(chicken|beef|pork|lamb|mince|bacon|sausages?|ham|turkey|duck|salmon|cod|haddock|fish|prawns?|tuna|steaks?|chorizo|pancetta|gammon|mackerel|venison)\b/],
-  ['Dairy & eggs', /\b(milk|butter|cheese|cheddar|parmesan|cream|cr[eè]me fra[iî]che|yoghurt|yogurt|eggs?|mozzarella|feta|halloumi|ricotta|mascarpone)\b/],
+  ['Dairy', /\b(milk|butter|cream|cr[eè]me fra[iî]che|yoghurt|yogurt|yogurts|yoghurts|spread|margarine|custard pots?|kefir)\b/],
   ['Bakery', /\b(bread|loaf|rolls|baguette|wraps?|tortillas?|croissants?|pittas?|naan|bagels?|crumpets|muffins)\b/],
   ['Fruit & veg', /\b(apples?|bananas?|lemons?|limes?|oranges?|onions?|shallots?|garlic|potato(es)?|carrots?|tomato(es)?|lettuces?|peppers?|spinach|mushrooms?|courgettes?|broccoli|cauliflower|cabbage|leeks?|celery|cucumbers?|avocados?|berries|strawberr(y|ies)|raspberr(y|ies)|blueberr(y|ies)|grapes|coriander|parsley|basil|mint|thyme|rosemary|sage|dill|chives|ginger|chillies|chilli|peas|beans|salad|rocket|aubergines?|squash|parsnips?|swede|sweet potato(es)?|pears?|plums?|melon|kale|herbs?|spring onions?)\b/]
 ];
@@ -1034,10 +1056,29 @@ function shopSelect(id, val) {
 function manageShops() {
   openModal(`<h3>Your shops</h3><p class="muted">These appear as buttons on the shopping list and in every shop box.</p>
     <div class="card" style="padding:2px 10px">${S.settings.shops.map((sh, k) => `<div class="shop-item"><div class="t">${esc(sh)} <span class="muted small">${S.shopping.filter(i => i.shop === sh).length || ''}</span></div>
+      <button class="nf use" style="width:auto;padding:0 8px;font-weight:400;font-size:.8rem" data-s="${esc(sh)}" onclick="layoutModal(this.dataset.s)" aria-label="Aisle order">🧭 ${layoutFor(sh) ? 'Aisles' : 'Set aisles'}</button>
       <button class="nf use" onclick="moveShop(${k},-1)" ${k ? '' : 'disabled'} aria-label="Move up">↑</button>
       <button class="nf use" style="color:var(--danger)" onclick="delShop(${k})" aria-label="Delete">✕</button></div>`).join('') || '<div class="empty">No shops yet</div>'}</div>
     <form class="row" onsubmit="event.preventDefault();addShop()"><input id="newShop" placeholder="Add a shop, e.g. M&amp;S" autocomplete="off"><button class="btn primary nf" type="submit">Add</button></form>
     <button class="btn block mt" onclick="closeModal();viewShop()">Done</button>`);
+}
+let layDraft = null, layShop = '';
+function layoutModal(shop) {
+  if (shop !== layShop || !layDraft) { layShop = shop; const cur = layoutFor(shop) || []; layDraft = { order: cur.slice() }; if (!layDraft.order.length) layDraft.order = cats().filter(c => c !== 'Other'); }
+  const rest = cats().filter(c => !layDraft.order.includes(c));
+  openModal(`<h3>🧭 ${esc(shop)} – aisle order</h3><p class="muted">Put the categories in the order you walk round ${esc(shop)}. When you pick ${esc(shop)} on the shopping list, items are listed in this order.</p>
+    <div class="card" style="padding:2px 10px">${layDraft.order.map((c, k) => `<div class="shop-item" style="padding:6px 2px"><span class="muted small nf" style="width:22px">${k + 1}</span><div class="t">${esc(c)}</div>
+      <button class="nf use" onclick="layMove(${k},-1)" ${k ? '' : 'disabled'}>↑</button><button class="nf use" onclick="layMove(${k},1)" ${k < layDraft.order.length - 1 ? '' : 'disabled'}>↓</button>
+      <button class="nf use" style="color:var(--danger)" onclick="layDraft.order.splice(${k},1);layoutModal(layShop)">✕</button></div>`).join('')}</div>
+    ${rest.length ? `<p class="muted small">Not in the order (listed at the end):</p><div class="chips wrap">${rest.map(c => `<button class="chip" data-c="${esc(c)}" onclick="layDraft.order.push(this.dataset.c);layoutModal(layShop)">＋ ${esc(c)}</button>`).join('')}</div>` : ''}
+    <div class="grid2 mt">${layoutFor(shop) ? `<button class="btn danger" onclick="saveLayout(true)">Remove order</button>` : `<button class="btn" onclick="layDraft=null;manageShops()">Cancel</button>`}<button class="btn primary" onclick="saveLayout()">💾 Save order</button></div>`);
+}
+function layMove(k, d) { const a = layDraft.order, j = k + d; [a[k], a[j]] = [a[j], a[k]]; layoutModal(layShop); }
+function saveLayout(remove) {
+  S.settings.layouts = S.settings.layouts || {};
+  Object.keys(S.settings.layouts).forEach(k => { if (k.toLowerCase() === layShop.toLowerCase()) delete S.settings.layouts[k]; });
+  if (!remove) S.settings.layouts[layShop] = layDraft.order.slice();
+  save(); toast(remove ? 'Aisle order removed' : 'Aisle order saved for ' + layShop); layDraft = null; manageShops();
 }
 function addShop() {
   const v = $('#newShop').value.trim(); if (!v) return;
@@ -1053,22 +1094,29 @@ function delShop(k) {
 }
 function moveShop(k, d) { const a = S.settings.shops, j = k + d; if (j < 0 || j >= a.length) return; [a[k], a[j]] = [a[j], a[k]]; save(); manageShops(); }
 const curShop = () => !ui.shopFilter || ui.shopFilter === 'All' ? null : ui.shopFilter === '-' ? '' : ui.shopFilter;
-function setShopFilter(v) { ui.shopFilter = v; saveUi(); shopList(); }
+function setShopFilter(v) { ui.shopFilter = v; if (layoutFor(curShop())) ui.shopSort = 'aisle'; else if (ui.shopSort === 'aisle') ui.shopSort = 'category'; saveUi(); shopList(); }
 const allTags = () => uniq([...S.shopping.map(i => i.tag), ...S.history.map(i => i.tag)].filter(Boolean)).sort();
 
-const SHOP_SORTS = [['added', 'Order added'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['qty', 'Quantity'], ['price', 'Price – highest'], ['basket', 'In basket last']];
+const SHOP_SORTS = [['aisle', 'Shop aisle order'], ['added', 'Order added'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['qty', 'Quantity'], ['price', 'Price – highest'], ['basket', 'In basket last']];
 const shopHay = i => [i.text, i.comment || '', i.shop, i.category, i.tag, i.qty, i.price === '' ? '' : (+i.price).toFixed(2)].join(' ').toLowerCase();
 function sortItems(list, key, dateKey) {
   const s = {
     added: (a, b) => (a.added || 0) - (b.added || 0), text: (a, b) => a.text.localeCompare(b.text),
     category: (a, b) => cats().indexOf(a.category) - cats().indexOf(b.category) || a.category.localeCompare(b.category) || a.text.localeCompare(b.text),
     shop: (a, b) => (a.shop || '~').localeCompare(b.shop || '~') || a.text.localeCompare(b.text), tag: (a, b) => (a.tag || '~').localeCompare(b.tag || '~') || a.text.localeCompare(b.text),
+    aisle: (a, b) => aisleIdx(a) - aisleIdx(b) || a.category.localeCompare(b.category) || a.text.localeCompare(b.text),
     qty: (a, b) => (+b.qty || 0) - (+a.qty || 0), price: (a, b) => lineCost(b) - lineCost(a), basket: (a, b) => (a.done - b.done) || (a.added || 0) - (b.added || 0),
     'date-desc': (a, b) => (b[dateKey] || '').localeCompare(a[dateKey] || '') || a.text.localeCompare(b.text), 'date-asc': (a, b) => (a[dateKey] || '').localeCompare(b[dateKey] || '')
   };
   return list.sort(s[key] || s.added);
 }
-const groupOf = (i, key) => key === 'category' ? i.category || 'Other' : key === 'shop' ? i.shop || 'No shop set' : key === 'tag' ? i.tag || 'Untagged' : null;
+function layoutFor(shop) { const L = S.settings.layouts || {}; const k = Object.keys(L).find(x => x.toLowerCase() === String(shop || '').toLowerCase()); return k ? L[k] : null; }
+function aisleIdx(i) {
+  const lay = layoutFor(curShop()) || layoutFor(i.shop);
+  const c = cats(), p = lay ? lay.indexOf(i.category) : -1;
+  return p >= 0 ? p : 1000 + (c.indexOf(i.category) >= 0 ? c.indexOf(i.category) : 999);
+}
+const groupOf = (i, key) => key === 'category' || key === 'aisle' ? i.category || 'Other' : key === 'shop' ? i.shop || 'No shop set' : key === 'tag' ? i.tag || 'Untagged' : null;
 function viewShop() {
   ui.shopTab = ui.shopTab || 'list';
   setHeader('Shopping', { actions: ui.shopTab === 'list' ? [['＋ Add', 'shopEdit()'], ['📤', 'shareShop()']] : [] });
@@ -1092,7 +1140,7 @@ function shopList() {
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
     <div class="row mt">
-      <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS.map(([v, l]) => [v, 'Sort: ' + l]), SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
+      <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS.map(([v, l]) => [v, 'Sort: ' + (v === 'aisle' ? 'Aisle order' + (curShop() && layoutFor(curShop()) ? ' (' + curShop() + ')' : '') : l)]), SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
     </div>
     <div id="shopItems" class="mt"></div>
     <div class="grid2"><button class="btn" onclick="untickAll()">Untick all</button><button class="btn danger" onclick="clearShop()">Clear list</button></div>
@@ -1186,7 +1234,7 @@ function invLocFor(i) {
   let g;
   if (i.category === 'Frozen') g = pick('Freezer');
   else if (i.category === 'Wine' || /wine|rioja|merlot|prosecco|champagne|claret|shiraz|malbec|sauvignon|chardonnay|pinot/i.test(i.text)) g = pick('Wine rack');
-  else if (/Meat|Dairy/.test(i.category) || (i.category === 'Fruit & veg' && !/potato|onion|banana|garlic|apple|orange|lemon|lime|squash|swede/i.test(i.text))) g = pick('Fridge');
+  else if (/Meat|Dairy|Cheese/.test(i.category) || (i.category === 'Fruit & veg' && !/potato|onion|banana|garlic|apple|orange|lemon|lime|squash|swede/i.test(i.text))) g = pick('Fridge');
   else if (/Household|Toiletries|Cleaning|Health care|Clothing/.test(i.category)) g = '-';
   return g || pick('Dry store') || L[0] || '-';
 }
