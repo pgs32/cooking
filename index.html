@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.3';
+const VERSION = '2026-12-16.4';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -229,6 +229,10 @@ function normalise(d) {
     if (Array.isArray(d.settings.categories) && d.settings.categories.length) d.settings.categories = sortCats([...d.settings.categories, 'Clothing']);
     d.settings.listsV = 3;
   }
+  if (!(d.settings.listsV >= 4)) { // Dec 2026: Co-op and Tesco Convenience
+    ['Tesco Convenience', 'Co-op'].forEach(n => { if (!d.settings.shops.some(x => x.toLowerCase() === n.toLowerCase())) d.settings.shops.push(n); });
+    d.settings.listsV = 4;
+  }
   if (oldPrices) { // convert "price each" to "price for the whole line"
     const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
@@ -244,7 +248,7 @@ function load() {
   catch (e) { if (raw) { localStorage.setItem(KEY + '.rescue', raw); alert('Cooking could not read its saved data (' + e.message + '). A copy has been kept safe – please do not add anything until it has been recovered.'); } }
   return blank();
 }
-const DEF_SHOPS = ['B&M', 'Tesco', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's", 'Zubr'];
+const DEF_SHOPS = ['B&M', 'Tesco', 'Tesco Convenience', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's", 'Zubr', 'Co-op'];
 const NEW_CATS_2 = ['Pastry', 'Dried fruit', 'Seasoning', 'Cleaning products', 'Health care', 'Cakes', 'Savoury', 'Snacks', 'Drink', 'Beer', 'Wine', 'Toiletries'];
 const sortCats = a => uniq(a).filter(c => c !== 'Other').sort((x, y) => x.localeCompare(y, 'en-GB', { sensitivity: 'base' })).concat(a.includes('Other') ? ['Other'] : []);
 const DEF_CATS = sortCats(['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
@@ -1210,6 +1214,7 @@ function checkout() {
     const jid = uid();
     const items = basket.map(i => ({ id: uid(), text: i.text, comment: i.comment || '', shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
     S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
+    const pcNew = items.map(i => priceChangeFor(i, S.history)).filter(Boolean);
     S.history.push(...items);
     let nInv = 0; S.settings.invLoc = S.settings.invLoc || {};
     document.querySelectorAll('#coInv select').forEach(sel => {
@@ -1221,7 +1226,7 @@ function checkout() {
     });
     const ids = new Set(basket.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id));
     S.settings.lastShop = shopV; save(); closeModal(); stockBadge();
-    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}${nInv ? ` · ${nInv} item${nInv === 1 ? '' : 's'} added to inventory` : ''}`, 3500);
+    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}${nInv ? ` · ${nInv} item${nInv === 1 ? '' : 's'} added to inventory` : ''}${pcNew.length ? ` · ${pcNew.length} price change${pcNew.length === 1 ? '' : 's'} (see History)` : ''}`, 4500);
   };
 }
 const JRN_SORTS = [['date-desc', 'Newest first'], ['date-asc', 'Oldest first'], ['total-desc', 'Biggest spend'], ['total-asc', 'Smallest spend'], ['shop', 'Shop A–Z'], ['count', 'Most items']];
@@ -1296,7 +1301,55 @@ function delJournal(jid) {
 }
 const HIST_SORTS = [['date-desc', 'Newest bought'], ['date-asc', 'Oldest bought'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['price', 'Price – highest'], ['qty', 'Quantity'], ['count', 'Most often bought']];
 let histSel = new Set();
+/* --- price changes: worked out from History by comparing each purchase with the previous purchase of the same item --- */
+const unitPrice = h => h.price === '' || h.price == null || isNaN(h.price) ? null : (+h.price) / (+h.qty > 0 ? +h.qty : 1);
+function priceChangeFor(h, earlier) {
+  const now = unitPrice(h); if (now == null) return null;
+  const k = h.text.trim().toLowerCase();
+  const prev = earlier.filter(x => x.text.trim().toLowerCase() === k && unitPrice(x) != null && x.id !== h.id && (x.date < h.date || (x.date === h.date && (x.journalId !== h.journalId))))
+    .sort((a, b) => a.date.localeCompare(b.date)).pop();
+  if (!prev) return null;
+  const was = unitPrice(prev), diff = now - was; if (Math.abs(diff) < 0.005) return null;
+  return { id: h.id, date: h.date, item: h.text, shop: h.shop, was, now, diff, pct: was ? diff / was * 100 : null, prevDate: prev.date, prevShop: prev.shop, multi: +h.qty > 1 || +prev.qty > 1 };
+}
+function allPriceChanges() {
+  const sorted = S.history.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.journalId || '').localeCompare(b.journalId || ''));
+  const out = [], seen = {};
+  sorted.forEach(h => { const now = unitPrice(h); if (now == null) return; const k = h.text.trim().toLowerCase(), p = seen[k];
+    if (p && p.journalId !== h.journalId) { const diff = now - unitPrice(p); if (Math.abs(diff) >= 0.005) out.push({ id: h.id, date: h.date, item: h.text, shop: h.shop, was: unitPrice(p), now, diff, pct: unitPrice(p) ? diff / unitPrice(p) * 100 : null, prevDate: p.date, prevShop: p.shop, multi: +h.qty > 1 || +p.qty > 1 }); }
+    seen[k] = h; });
+  return out;
+}
+function viewPriceChanges() {
+  const q = (ui.pcQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), dir = ui.pcDir || 'all';
+  let list = allPriceChanges().filter(c => (dir === 'all' || (dir === 'up' ? c.diff > 0 : c.diff < 0)) && q.every(w => [c.item, c.shop, c.prevShop, c.date, fmtDate(c.date)].join(' ').toLowerCase().includes(w)));
+  const s = { new: (a, b) => b.date.localeCompare(a.date) || a.item.localeCompare(b.item), item: (a, b) => a.item.localeCompare(b.item) || b.date.localeCompare(a.date),
+    pct: (a, b) => Math.abs(b.pct || 0) - Math.abs(a.pct || 0), up: (a, b) => (b.pct || 0) - (a.pct || 0), down: (a, b) => (a.pct || 0) - (b.pct || 0) };
+  list.sort(s[ui.pcSort || 'new'] || s.new);
+  const ups = list.filter(c => c.diff > 0).length, downs = list.length - ups;
+  return `
+    <input type="search" placeholder="Search item, shop or date…" value="${esc(ui.pcQ || '')}" oninput="ui.pcQ=this.value;clearTimeout(window._pt);window._pt=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
+    <div class="row mt"><select onchange="ui.pcSort=this.value;saveUi();viewHistory()" aria-label="Sort">${opts([['new', 'Sort: Newest first'], ['item', 'Sort: Item A–Z'], ['pct', 'Sort: Biggest change'], ['up', 'Sort: Biggest rises'], ['down', 'Sort: Biggest falls']], ui.pcSort || 'new')}</select></div>
+    <div class="chips mt">${[['all', 'All changes'], ['up', '▲ Price rises'], ['down', '▼ Price falls']].map(([k, l]) => `<button class="chip ${dir === k ? 'on' : ''}" onclick="ui.pcDir='${k}';saveUi();viewHistory()">${l}</button>`).join('')}</div>
+    <div class="muted small mt">${list.length} change${list.length === 1 ? '' : 's'} · <span style="color:var(--danger)">▲ ${ups} up</span> · <span style="color:var(--ok)">▼ ${downs} down</span></div>
+    <div class="card mt" style="padding:2px 10px">${list.map(c => { const up = c.diff > 0, col = up ? 'var(--danger)' : 'var(--ok)';
+      return `<div class="shop-item" style="align-items:flex-start"><div class="t">
+        <div><b>${esc(c.item)}</b></div>
+        <div class="muted small">${parseDay(c.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · ${esc(c.shop || '')}</div>
+        <div class="small">${m2(c.was)} → <b>${m2(c.now)}</b>${c.multi ? ' each' : ''} <span class="muted">(was ${esc(c.prevShop || '')} ${parseDay(c.prevDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})</span></div></div>
+        <div class="nf" style="text-align:right;color:${col};font-weight:700">${up ? '▲' : '▼'} ${up ? '+' : '−'}${m2(Math.abs(c.diff))}<div style="font-size:.85rem">${c.pct == null ? '' : (up ? '+' : '−') + Math.abs(c.pct).toFixed(1) + '%'}</div></div></div>`; }).join('')
+      || `<div class="empty">${S.history.length ? 'No price changes yet.' : 'Price changes appear here after you check out shops.'}<br><span class="small">Each item's price is compared with the last time you bought it.</span></div>`}</div>
+    ${list.length ? `<button class="btn block" onclick="exportPriceChanges()">⬇️ Export price changes (.csv)</button>` : ''}`;
+}
+function exportPriceChanges() {
+  const rows = [['Date', 'Item', 'Shop', 'Previous price (£)', 'Previous date', 'Previous shop', 'New price (£)', 'Change (£)', 'Change (%)']];
+  allPriceChanges().sort((a, b) => a.date.localeCompare(b.date)).forEach(c => rows.push([c.date, c.item, c.shop, c.was.toFixed(2), c.prevDate, c.prevShop, c.now.toFixed(2), c.diff.toFixed(2), c.pct == null ? '' : c.pct.toFixed(1)]));
+  download('cooking-price-changes-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
+}
 function viewHistory() {
+  const mode = ui.histMode || 'items', nPc = allPriceChanges().length;
+  const head = `<div class="seg" style="margin-bottom:8px"><button class="${mode === 'items' ? 'on' : ''}" onclick="ui.histMode='items';saveUi();viewHistory()">🕘 Items bought</button><button class="${mode === 'prices' ? 'on' : ''}" onclick="ui.histMode='prices';saveUi();viewHistory()">📈 Price changes <small class="muted">${nPc}</small></button></div>`;
+  if (mode === 'prices') { $('#shopBody').innerHTML = head + viewPriceChanges(); return; }
   const q = (ui.histQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   let list = S.history.filter(h => q.every(w => (shopHay(h) + ' ' + h.date + ' ' + fmtDate(h.date)).toLowerCase().includes(w)));
   const times = {}; S.history.forEach(h => { const k = h.text.toLowerCase(); times[k] = (times[k] || 0) + 1; });
@@ -1311,7 +1364,7 @@ function viewHistory() {
       <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div></div>
       <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div></label>`;
   }
-  $('#shopBody').innerHTML = `
+  $('#shopBody').innerHTML = head + `
     <input type="search" placeholder="Search item, shop, category, tag, date, price…" value="${esc(ui.histQ || '')}" oninput="ui.histQ=this.value;clearTimeout(window._ht);window._ht=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
     <div class="row mt"><select onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS, key)}</select>
       <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button></div>

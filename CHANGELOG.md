@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16.4
+- New shops: Tesco Convenience and Co-op
+- History → 📈 Price changes: every item's price is compared with the last time it was bought (per item, so packs of different quantities compare fairly), listing date, item, shop, old → new price, change in £ and %; rises in red ▲, falls in green ▼
+- Checkout reports how many price changes it found; price changes can be searched, filtered (rises / falls), sorted and exported to CSV
+
 ## 2026-12-16.3
 - New shopping category: Clothing (socks, jeans, coats, shoes… are recognised automatically; not added to the inventory at checkout)
 - Categories are now listed in alphabetical order everywhere, with "Other" last; categories edited in Settings stay alphabetical
