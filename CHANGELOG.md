@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16.2
+- Shopping journal: spending summary at the top – this week, this month, this year, last week, last month, last year, and average per week / month this year
+- Bar graph of spending by week (8 weeks, 12 weeks, 6 months or 1 year) with average line; tap a bar to see that week's total and shops
+
 ## 2026-12-16.1
 - 📅 button on every recipe in the list to put it straight into the planner; planner pop-up has quick day buttons (Today, Tomorrow, next 10 days) plus a date picker
 - New shopping categories: Pastry, Dried fruit, Seasoning, Cleaning products, Health care, Cakes, Savoury, Snacks, Drink, Beer, Wine (plus Toiletries); "Drinks" renamed "Drink"; better automatic category guesses

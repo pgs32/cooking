@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.1';
+const VERSION = '2026-12-16.2';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1229,8 +1229,8 @@ function viewJournal() {
   const ym = isoDay(new Date()).slice(0, 7), yr = ym.slice(0, 4);
   const sum = f => S.journal.filter(f).reduce((t, j) => t + jTotal(j), 0);
   $('#shopBody').innerHTML = `
-    <div class="card"><div class="res" style="margin:0"><div>This month</div><div>${money(sum(j => j.date.startsWith(ym)))}</div><div>This year</div><div>${money(sum(j => j.date.startsWith(yr)))}</div>
-      ${list.length !== S.journal.length ? `<div>Shown below (${list.length})</div><div>${money(list.reduce((t, j) => t + jTotal(j), 0))}</div>` : ''}</div></div>
+    ${spendSummary(sum, ym, yr)}
+    ${list.length !== S.journal.length ? `<div class="muted small mb">Shown below: ${list.length} shop${list.length === 1 ? '' : 's'} · ${money(list.reduce((t, j) => t + jTotal(j), 0)) || '£0'}</div>` : ''}
     <input type="search" placeholder="Search date, shop, category, item, tag…" value="${esc(ui.jrnQ || '')}" oninput="ui.jrnQ=this.value;clearTimeout(window._jt);window._jt=setTimeout(()=>{viewJournal();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
     <div class="row mt"><select onchange="ui.jrnSort=this.value;saveUi();viewJournal()">${opts(JRN_SORTS, ui.jrnSort || 'date-desc')}</select></div>
     <div class="mt">${list.map(j => `<div class="card">
@@ -1242,6 +1242,46 @@ function viewJournal() {
         <div class="grid2 mt"><button class="btn" onclick="relist('${j.id}')">🛒 Shop these again</button><button class="btn danger" onclick="delJournal('${j.id}')">🗑 Delete entry</button></div>` : ''}
     </div>`).join('') || `<div class="empty">${S.journal.length ? 'Nothing matches.' : 'No shops yet. Tick items into your basket and press <b>Checkout</b> to record a shop here.'}</div>`}</div>
     ${S.journal.length ? `<button class="btn block" onclick="exportJournal()">⬇️ Export journal (.csv)</button>` : ''}`;
+}
+const weekStartOf = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return addDays(x, -((x.getDay() - S.settings.weekStart + 7) % 7)); };
+const m2 = v => '£' + (+v || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function spendSummary(sum, ym, yr) {
+  const now = new Date(), tw = weekStartOf(now), lw = addDays(tw, -7);
+  const twK = isoDay(tw), lwK = isoDay(lw), twE = isoDay(addDays(tw, 6));
+  const lmD = new Date(now.getFullYear(), now.getMonth() - 1, 1), lm = isoDay(lmD).slice(0, 7), ly = String(now.getFullYear() - 1);
+  const thisYear = sum(j => j.date.startsWith(yr));
+  const weeksSoFar = Math.max(1, Math.ceil((now - new Date(now.getFullYear(), 0, 1)) / (7 * 864e5)));
+  const cell = (label, v, sub) => `<div class="card" style="margin:0;padding:8px;text-align:center"><div class="muted small">${label}</div><b style="font-size:1.05rem">${m2(v)}</b>${sub ? `<div class="muted" style="font-size:.7rem">${sub}</div>` : ''}</div>`;
+  return `<div class="card"><h3>Spending summary</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+      ${cell('This week', sum(j => j.date >= twK && j.date <= twE), 'from ' + tw.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}
+      ${cell('This month', sum(j => j.date.startsWith(ym)), now.toLocaleDateString('en-GB', { month: 'long' }))}
+      ${cell('This year', thisYear, yr)}
+      ${cell('Last week', sum(j => j.date >= lwK && j.date < twK))}
+      ${cell('Last month', sum(j => j.date.startsWith(lm)), lmD.toLocaleDateString('en-GB', { month: 'long' }))}
+      ${cell('Last year', sum(j => j.date.startsWith(ly)), ly)}
+    </div>
+    <div class="res mt"><div>Average per week this year</div><div>${m2(thisYear / weeksSoFar)}</div><div>Average per month this year</div><div>${m2(thisYear / (now.getMonth() + 1))}</div></div></div>
+    ${weekChart()}`;
+}
+function weekChart() {
+  const n = ui.wkN || 12, tw = weekStartOf(new Date());
+  const weeks = [...Array(n)].map((_, k) => { const ws = addDays(tw, -7 * (n - 1 - k)), a = isoDay(ws), b = isoDay(addDays(ws, 6));
+    const js = S.journal.filter(j => j.date >= a && j.date <= b); return { ws, a, b, js, t: js.reduce((t, j) => t + jTotal(j), 0) }; });
+  const mx = Math.max(1, ...weeks.map(w => w.t)), avg = weeks.reduce((t, w) => t + w.t, 0) / n, sel = ui.wkSel;
+  const lab = w => w.ws.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const every = n <= 12 ? 2 : n <= 26 ? 4 : 8;
+  const s = weeks.find(w => w.a === sel);
+  return `<div class="card"><div class="row between"><h3 style="margin:0">Spending by week</h3>
+      <div class="nf" style="display:flex;gap:4px">${[[8, '8w'], [12, '12w'], [26, '6m'], [52, '1y']].map(([v, l]) => `<button class="chip ${n === v ? 'on' : ''}" onclick="ui.wkN=${v};saveUi();viewJournal()">${l}</button>`).join('')}</div></div>
+    <div style="position:relative;height:150px;margin-top:10px;display:flex;align-items:flex-end;gap:${n > 26 ? 1 : 3}px;border-bottom:1px solid var(--line)">
+      ${avg ? `<div style="position:absolute;left:0;right:0;bottom:${avg / mx * 100}%;border-top:1px dashed var(--acc);pointer-events:none"><span class="muted" style="position:absolute;right:0;top:-15px;font-size:.66rem;background:var(--card)">avg ${m2(avg)}</span></div>` : ''}
+      ${weeks.map(w => `<div onclick="ui.wkSel=ui.wkSel==='${w.a}'?'':'${w.a}';viewJournal()" title="${lab(w)}: ${m2(w.t)}" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer">
+        ${n <= 12 && w.t ? `<div style="font-size:.6rem;text-align:center;color:var(--muted)">£${Math.round(w.t)}</div>` : ''}
+        <div style="height:${w.t / mx * 100}%;min-height:${w.t ? 2 : 0}px;background:${w.a === sel ? 'var(--acc2)' : w.a === isoDay(tw) ? 'var(--ok)' : 'var(--acc)'};border-radius:3px 3px 0 0;opacity:${sel && w.a !== sel ? .5 : 1}"></div></div>`).join('')}
+    </div>
+    <div style="display:flex;gap:${n > 26 ? 1 : 3}px;margin-top:3px">${weeks.map((w, k) => `<div style="flex:1;font-size:.6rem;color:var(--muted);text-align:center;white-space:nowrap;overflow:visible">${(n - 1 - k) % every === 0 ? lab(w) : ''}</div>`).join('')}</div>
+    <div class="small mt" style="min-height:1.4em">${s ? `<b>Week of ${s.ws.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}: ${m2(s.t)}</b>${s.js.length ? ' – ' + s.js.map(j => `${esc(j.shop)} ${m2(jTotal(j))}`).join(', ') : ' – no shops'}` : '<span class="muted">Tap a bar to see that week. Green = this week.</span>'}</div></div>`;
 }
 function relist(jid) { const j = S.journal.find(x => x.id === jid); addFromHistory(j.items.map(i => Object.assign({}, i, { shop: j.shop }))); }
 function delJournal(jid) {
