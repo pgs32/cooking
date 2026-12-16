@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16.3
+- New shopping category: Clothing (socks, jeans, coats, shoes… are recognised automatically; not added to the inventory at checkout)
+- Categories are now listed in alphabetical order everywhere, with "Other" last; categories edited in Settings stay alphabetical
+
 ## 2026-12-16.2
 - Shopping journal: spending summary at the top – this week, this month, this year, last week, last month, last year, and average per week / month this year
 - Bar graph of spending by week (8 weeks, 12 weeks, 6 months or 1 year) with average line; tap a bar to see that week's total and shops

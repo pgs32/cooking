@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.2';
+const VERSION = '2026-12-16.3';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -225,6 +225,10 @@ function normalise(d) {
     (d.journal || []).forEach(j => { (j.items || []).forEach(i => i.category = ren(i.category)); if (j.byCategory && j.byCategory.Drinks != null) { j.byCategory.Drink = (j.byCategory.Drink || 0) + j.byCategory.Drinks; delete j.byCategory.Drinks; } });
     d.settings.listsV = 2;
   }
+  if (!(d.settings.listsV >= 3)) { // Dec 2026: Clothing category, alphabetical categories
+    if (Array.isArray(d.settings.categories) && d.settings.categories.length) d.settings.categories = sortCats([...d.settings.categories, 'Clothing']);
+    d.settings.listsV = 3;
+  }
   if (oldPrices) { // convert "price each" to "price for the whole line"
     const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
@@ -242,12 +246,14 @@ function load() {
 }
 const DEF_SHOPS = ['B&M', 'Tesco', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's", 'Zubr'];
 const NEW_CATS_2 = ['Pastry', 'Dried fruit', 'Seasoning', 'Cleaning products', 'Health care', 'Cakes', 'Savoury', 'Snacks', 'Drink', 'Beer', 'Wine', 'Toiletries'];
-const DEF_CATS = ['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
-  'Drink', 'Beer', 'Wine', 'Cleaning products', 'Household', 'Toiletries', 'Health care', 'Other'];
+const sortCats = a => uniq(a).filter(c => c !== 'Other').sort((x, y) => x.localeCompare(y, 'en-GB', { sensitivity: 'base' })).concat(a.includes('Other') ? ['Other'] : []);
+const DEF_CATS = sortCats(['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
+  'Drink', 'Beer', 'Wine', 'Cleaning products', 'Household', 'Toiletries', 'Health care', 'Clothing', 'Other']);
 const CAT_RULES = [
   ['Frozen', /\b(frozen|ice ?cream|ice lollies)\b/],
   ['Health care', /\b(paracetamol|ibuprofen|aspirin|plasters|vitamins?|cough|cold ?(and|&) ?flu|antihistamine|lemsip|rennie|gaviscon|first aid|bandages?|thermometer|eye drops|sun ?cream|suncream)\b/],
   ['Cleaning products', /\b(bleach|detergent|washing (up|powder|liquid|pods|tablets)|dishwasher|fabric conditioner|surface (spray|cleaner)|cleaner|disinfectant|sponges?|scourers?|cloths|dettol|fairy|flash|toilet (cleaner|duck)|limescale|polish|rubber gloves)\b/],
+  ['Clothing', /\b(socks|t-?shirts?|shirts?|jeans|trousers|jumpers?|cardigans?|coats?|jackets?|shoes|trainers|boots|slippers|underwear|pants|knickers|bras?|pyjamas|dress(es)?|skirts?|shorts|hats?|scarf|scarves|gloves|fleece|hoodie|leggings|vests?)\b/],
   ['Household', /\b(kitchen roll|toilet (roll|paper)|bin bags?|foil|cling ?film|batteries|light ?bulbs?|baking paper|parchment|candles|matches)\b/],
   ['Toiletries', /\b(shampoo|conditioner|toothpaste|toothbrush|soap|shower gel|deodorant|razors?|tissues|mouthwash|floss|hand ?wash|moisturiser|cotton (wool|buds))\b/],
   ['Wine', /\b(wine|rioja|merlot|prosecco|champagne|cava|claret|shiraz|malbec|sauvignon|chardonnay|pinot|rosé|rose wine|port|sherry)\b/],
@@ -982,7 +988,7 @@ function parseText(text) {
 }
 
 /* ================= SHOPPING ================= */
-const cats = () => S.settings.categories && S.settings.categories.length ? S.settings.categories : DEF_CATS;
+const cats = () => S.settings.categories && S.settings.categories.length ? sortCats(S.settings.categories) : DEF_CATS;
 function fixShop(i) {
   const x = Object.assign({ id: uid(), text: '', shop: '', category: '', tag: '', qty: 1, price: '', done: false, added: Date.now() }, i || {});
   if (!x.tag && x.from && x.from !== 'Inventory') x.tag = x.from; delete x.from;
@@ -1177,7 +1183,7 @@ function invLocFor(i) {
   if (i.category === 'Frozen') g = pick('Freezer');
   else if (i.category === 'Wine' || /wine|rioja|merlot|prosecco|champagne|claret|shiraz|malbec|sauvignon|chardonnay|pinot/i.test(i.text)) g = pick('Wine rack');
   else if (/Meat|Dairy/.test(i.category) || (i.category === 'Fruit & veg' && !/potato|onion|banana|garlic|apple|orange|lemon|lime|squash|swede/i.test(i.text))) g = pick('Fridge');
-  else if (/Household|Toiletries|Cleaning|Health care/.test(i.category)) g = '-';
+  else if (/Household|Toiletries|Cleaning|Health care|Clothing/.test(i.category)) g = '-';
   return g || pick('Dry store') || L[0] || '-';
 }
 function checkout() {
@@ -1599,7 +1605,7 @@ function exportPlan() {
 function saveSettings() {
   const slots = uniq($('#st_slots').value.split(',').map(s => s.trim()).filter(Boolean));
   S.settings.slots = slots.length ? slots : ['Dinner']; S.settings.weekStart = +$('#st_ws').value;
-  const cs = uniq($('#st_cats').value.split(',').map(s => s.trim()).filter(Boolean)); if (cs.length) S.settings.categories = cs;
+  const cs = uniq($('#st_cats').value.split(',').map(s => s.trim()).filter(Boolean)); if (cs.length) S.settings.categories = sortCats(cs);
   const locs = uniq($('#st_locs').value.split(',').map(s => s.trim()).filter(Boolean)); if (locs.length) S.settings.locations = locs; S.settings.proxy = $('#st_px').value.trim();
   save(); toast('Settings saved'); viewData();
 }
