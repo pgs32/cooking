@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.7';
+const VERSION = '2026-12-16.8';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -647,6 +647,8 @@ function viewImport() {
   setHeader('Import recipe', { back: true });
   const t = ui.importTab;
   main.innerHTML = `
+  <div class="banner">🔖 On a recipe page, tap the address bar, type <b>Save to Cooking</b> and tap the bookmark in the suggestions.
+    <div class="small mt"><a href="javascript:void 0" onclick="bookmarkletHelp()">Not set up the bookmark yet? Set it up</a></div></div>
   <div class="seg">
     <button class="${t === 'find' ? 'on' : ''}" onclick="ui.importTab='find';viewImport()">🔎 By name</button>
     <button class="${t === 'web' ? 'on' : ''}" onclick="ui.importTab='web';viewImport()">🌐 Link</button>

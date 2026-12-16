@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-16.8
+- Import recipe page shows a reminder at the top: "On a recipe page, tap the address bar, type Save to Cooking and tap the bookmark in the suggestions", with a link to set up the bookmark
+
 ## 2026-12-16.7
 - Unavailable items: tap 🚫 on a list item (or tick "Unavailable" in the item form) to move it to a new 🚫 Unavailable list, noting which shop didn't have it and when
 - From Unavailable: ✓ Bought (choose shop, date, quantity, price) adds it to History, and optionally the spending journal and inventory, with price-change check; ↩ Back to list puts it back on the list for another shop; edit or remove
