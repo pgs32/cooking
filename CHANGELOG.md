@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16.1
+- 📅 button on every recipe in the list to put it straight into the planner; planner pop-up has quick day buttons (Today, Tomorrow, next 10 days) plus a date picker
+- New shopping categories: Pastry, Dried fruit, Seasoning, Cleaning products, Health care, Cakes, Savoury, Snacks, Drink, Beer, Wine (plus Toiletries); "Drinks" renamed "Drink"; better automatic category guesses
+- New shop: Zubr
+- Comments field under the item name when adding/editing shopping items; shown on the list, searchable, shared and kept in history
+
 ## 2026-12-15.7
 - Inventory archive: used-up items (via −1 or the new "Used up" button) move to 🗄 Archive instead of being deleted, recording the date used up
 - Archive: search, sort, ↩ Reinstate (choose quantity, place, dates), add to shopping list, delete for good, empty archive; CSV export; included in backup

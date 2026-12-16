@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-15.7';
+const VERSION = '2026-12-16.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -205,7 +205,7 @@ function fixRecipe(r) {
 }
 function normalise(d) {
   const b = blank();
-  const oldPrices = !(d.settings && d.settings.priceMode), noShops = !(d.settings && Array.isArray(d.settings.shops));
+  const oldPrices = !(d.settings && d.settings.priceMode), noShops = !(d.settings && Array.isArray(d.settings.shops)), upd2 = !(d.settings && d.settings.listsV >= 2);
   d.settings = Object.assign(b.settings, d.settings || {});
   d.meta = Object.assign(b.meta, d.meta || {});
   d.plan = d.plan && typeof d.plan === 'object' ? d.plan : {};
@@ -213,6 +213,18 @@ function normalise(d) {
   d.journal = Array.isArray(d.journal) ? d.journal : [];
   d.history = Array.isArray(d.history) ? d.history : [];
   if (noShops) d.settings.shops = uniq([...DEF_SHOPS, ...d.shopping.map(i => i.shop).filter(Boolean)]);
+  if (upd2) { // Dec 2026: Zubr shop, extra categories, "Drinks" renamed "Drink"
+    if (!d.settings.shops.some(x => x.toLowerCase() === 'zubr')) d.settings.shops.push('Zubr');
+    const ren = c => c === 'Drinks' ? 'Drink' : c;
+    if (Array.isArray(d.settings.categories) && d.settings.categories.length) {
+      const cur = d.settings.categories.map(ren), other = cur.includes('Other');
+      d.settings.categories = uniq([...cur.filter(c => c !== 'Other'), ...NEW_CATS_2.filter(c => !cur.includes(c)), ...(other ? ['Other'] : [])]);
+    }
+    d.shopping.forEach(i => i.category = ren(i.category));
+    (d.history || []).forEach(i => i.category = ren(i.category));
+    (d.journal || []).forEach(j => { (j.items || []).forEach(i => i.category = ren(i.category)); if (j.byCategory && j.byCategory.Drinks != null) { j.byCategory.Drink = (j.byCategory.Drink || 0) + j.byCategory.Drinks; delete j.byCategory.Drinks; } });
+    d.settings.listsV = 2;
+  }
   if (oldPrices) { // convert "price each" to "price for the whole line"
     const conv = i => { if (i.price !== '' && i.price != null && +i.qty && +i.qty !== 1) i.price = Math.round(i.price * i.qty * 100) / 100; };
     d.shopping.forEach(conv); d.history.forEach(conv); d.journal.forEach(j => (j.items || []).forEach(conv));
@@ -228,13 +240,25 @@ function load() {
   catch (e) { if (raw) { localStorage.setItem(KEY + '.rescue', raw); alert('Cooking could not read its saved data (' + e.message + '). A copy has been kept safe – please do not add anything until it has been recovered.'); } }
   return blank();
 }
-const DEF_SHOPS = ['B&M', 'Tesco', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's"];
-const DEF_CATS = ['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Food cupboard', 'Frozen', 'Drinks', 'Household', 'Toiletries', 'Other'];
+const DEF_SHOPS = ['B&M', 'Tesco', 'Aldi', 'Lidl', 'Amazon', 'Waitrose', 'Poundland', "Sainsbury's", 'Zubr'];
+const NEW_CATS_2 = ['Pastry', 'Dried fruit', 'Seasoning', 'Cleaning products', 'Health care', 'Cakes', 'Savoury', 'Snacks', 'Drink', 'Beer', 'Wine', 'Toiletries'];
+const DEF_CATS = ['Fruit & veg', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Food cupboard', 'Seasoning', 'Dried fruit', 'Snacks', 'Frozen',
+  'Drink', 'Beer', 'Wine', 'Cleaning products', 'Household', 'Toiletries', 'Health care', 'Other'];
 const CAT_RULES = [
   ['Frozen', /\b(frozen|ice ?cream|ice lollies)\b/],
-  ['Household', /\b(kitchen roll|toilet (roll|paper)|bin bags?|washing|detergent|foil|cling ?film|sponges?|bleach|dishwasher|fabric conditioner|batteries|light ?bulbs?|baking paper|parchment)\b/],
-  ['Toiletries', /\b(shampoo|conditioner|toothpaste|toothbrush|soap|shower gel|deodorant|razors?|tissues|plasters)\b/],
-  ['Drinks', /\b(wine|beer|lager|cider|juice|squash|water|coffee|tea ?bags?|gin|vodka|whisky|prosecco|champagne|cola|lemonade|tonic|rioja|merlot|sauvignon)\b/],
+  ['Health care', /\b(paracetamol|ibuprofen|aspirin|plasters|vitamins?|cough|cold ?(and|&) ?flu|antihistamine|lemsip|rennie|gaviscon|first aid|bandages?|thermometer|eye drops|sun ?cream|suncream)\b/],
+  ['Cleaning products', /\b(bleach|detergent|washing (up|powder|liquid|pods|tablets)|dishwasher|fabric conditioner|surface (spray|cleaner)|cleaner|disinfectant|sponges?|scourers?|cloths|dettol|fairy|flash|toilet (cleaner|duck)|limescale|polish|rubber gloves)\b/],
+  ['Household', /\b(kitchen roll|toilet (roll|paper)|bin bags?|foil|cling ?film|batteries|light ?bulbs?|baking paper|parchment|candles|matches)\b/],
+  ['Toiletries', /\b(shampoo|conditioner|toothpaste|toothbrush|soap|shower gel|deodorant|razors?|tissues|mouthwash|floss|hand ?wash|moisturiser|cotton (wool|buds))\b/],
+  ['Wine', /\b(wine|rioja|merlot|prosecco|champagne|cava|claret|shiraz|malbec|sauvignon|chardonnay|pinot|rosé|rose wine|port|sherry)\b/],
+  ['Beer', /\b(beer|lager|ale|cider|stout|ipa|bitter|guinness)\b/],
+  ['Drink', /\b(juice|squash|water|coffee|tea ?bags?|tea|gin|vodka|whisky|rum|brandy|cola|coke|lemonade|tonic|smoothie|cordial|hot chocolate)\b/],
+  ['Pastry', /\b(pastry|puff|shortcrust|filo|phyllo|vol[- ]au[- ]vents?)\b/],
+  ['Cakes', /\b(cakes?|brownies?|muffins?|doughnuts?|donuts?|cupcakes?|flapjacks?|scones?|mince pies?|tarts?|gateau|swiss roll|cheesecake)\b/],
+  ['Savoury', /\b(pies?|pasties?|sausage rolls?|quiche|scotch eggs?|pork pies?|samosas?|bhajis?|pakoras?)\b/],
+  ['Dried fruit', /\b(raisins|sultanas|currants|dates|prunes|dried (apricots?|figs?|cranberries|mango|fruit)|mixed peel|glac[eé] cherries)\b/],
+  ['Snacks', /\b(crisps|biscuits|crackers|popcorn|pretzels|nuts|peanuts|cashews|chocolate( bar)?s?|sweets|cereal bars?|twiglets|nachos|tortilla chips)\b/],
+  ['Seasoning', /\b(salt|black pepper|white pepper|peppercorns|ground \w+|spices?|cumin|paprika|cinnamon|oregano|turmeric|chilli (flakes|powder)|garam masala|curry powder|nutmeg|mixed herbs|dried herbs|stock( cubes?| pots?)|gravy granules|bouillon|seasoning)\b/],
   ['Food cupboard', /\b(ground|black pepper|white pepper|peppercorns|salt|dried|tinned|tins?|cans?|stock( cubes?| pots?)?|flour|sugar|rice|pasta|spaghetti|noodles|oil|vinegar|beans|lentils|chickpeas|spices?|cumin|paprika|cinnamon|oregano|honey|jam|syrup|cereal|oats|sauce|ketchup|mayonnaise|mustard|harissa|paste|baking powder|bicarbonate|vanilla|cocoa|chocolate|nuts|almonds|raisins|sultanas|dates|crackers|biscuits|crisps|stock)\b/],
   ['Meat & fish', /\b(chicken|beef|pork|lamb|mince|bacon|sausages?|ham|turkey|duck|salmon|cod|haddock|fish|prawns?|tuna|steaks?|chorizo|pancetta|gammon|mackerel|venison)\b/],
   ['Dairy & eggs', /\b(milk|butter|cheese|cheddar|parmesan|cream|cr[eè]me fra[iî]che|yoghurt|yogurt|eggs?|mozzarella|feta|halloumi|ricotta|mascarpone)\b/],
@@ -389,7 +413,8 @@ function listRecipes() {
       ${img ? `<img src="${esc(img)}" loading="lazy" alt="" onerror="this.outerHTML='<div class=ph>🍲</div>'">` : `<div class="ph">🍲</div>`}
       <div class="rc-body"><div class="rc-title">${r.fav ? '♥ ' : ''}${esc(r.title)}</div>
       <div class="muted small">${esc(meta)}</div>
-      <div class="mini-tags">${r.tags.slice(0, 5).map(t => `<span>${esc(t)}</span>`).join('')}</div></div></div>`;
+      <div class="mini-tags">${r.tags.slice(0, 5).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>
+      <button class="nf" style="background:var(--chip);border:1px solid var(--line);border-radius:10px;font-size:1.2rem;padding:8px 10px" onclick="event.stopPropagation();planModal(null,'${r.id}')" aria-label="Add to planner" title="Add to planner">📅</button></div>`;
   }
   el.innerHTML = html;
 }
@@ -1022,7 +1047,7 @@ function setShopFilter(v) { ui.shopFilter = v; saveUi(); shopList(); }
 const allTags = () => uniq([...S.shopping.map(i => i.tag), ...S.history.map(i => i.tag)].filter(Boolean)).sort();
 
 const SHOP_SORTS = [['added', 'Order added'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['qty', 'Quantity'], ['price', 'Price – highest'], ['basket', 'In basket last']];
-const shopHay = i => [i.text, i.shop, i.category, i.tag, i.qty, i.price === '' ? '' : (+i.price).toFixed(2)].join(' ').toLowerCase();
+const shopHay = i => [i.text, i.comment || '', i.shop, i.category, i.tag, i.qty, i.price === '' ? '' : (+i.price).toFixed(2)].join(' ').toLowerCase();
 function sortItems(list, key, dateKey) {
   const s = {
     added: (a, b) => (a.added || 0) - (b.added || 0), text: (a, b) => a.text.localeCompare(b.text),
@@ -1057,7 +1082,7 @@ function shopList() {
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
     <div class="row mt">
-      <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS, SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
+      <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS.map(([v, l]) => [v, 'Sort: ' + l]), SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
     </div>
     <div id="shopItems" class="mt"></div>
     <div class="grid2"><button class="btn" onclick="untickAll()">Untick all</button><button class="btn danger" onclick="clearShop()">Clear list</button></div>
@@ -1076,7 +1101,7 @@ function renderShopItems() {
     const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
     const meta = [key !== 'category' && i.category, key !== 'tag' && i.tag && '🏷 ' + i.tag, key !== 'shop' && i.shop].filter(Boolean).join(' · ');
     h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
-      <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
+      <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${i.comment ? `<div class="small" style="font-style:italic;white-space:pre-wrap">💬 ${esc(i.comment)}</div>` : ''}${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
       <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}')" aria-label="Edit">✎</button></div>`;
   }
@@ -1100,6 +1125,7 @@ function shopEdit(id, preset) {
   const i = id ? S.shopping.find(x => x.id === id) : fixShop({ text: preset || '', shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
   openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
     <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
+    <label for="se_comment">Comments</label><textarea id="se_comment" style="min-height:56px" placeholder="e.g. the large bag, check for offers, Helen's brand">${esc(i.comment || '')}</textarea>
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
       <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
@@ -1122,7 +1148,7 @@ function seGuess() {
 function shopSave(id, another) {
   const text = $('#se_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
   const v = { text, qty: $('#se_qty').value === '' ? 1 : +$('#se_qty').value, price: $('#se_price').value === '' ? '' : +$('#se_price').value,
-    shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), done: $('#se_done').checked };
+    shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), comment: $('#se_comment').value.trim(), done: $('#se_done').checked };
   if (id) Object.assign(S.shopping.find(x => x.id === id), v); else S.shopping.push(fixShop(v));
   if (v.shop) S.settings.lastShop = v.shop;
   save(); closeModal(); viewShop();
@@ -1137,7 +1163,7 @@ function clearShop() {
 }
 function shopText() {
   const list = sortItems(shopVisible().filter(i => !i.done), 'category'); let g = null, out = 'Shopping list' + (curShop() ? ' – ' + curShop() : '');
-  list.forEach(i => { if (i.category !== g) { out += '\n\n' + i.category.toUpperCase(); g = i.category; } out += '\n☐ ' + (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text; });
+  list.forEach(i => { if (i.category !== g) { out += '\n\n' + i.category.toUpperCase(); g = i.category; } out += '\n☐ ' + (+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : '') + i.text + (i.comment ? ' – ' + i.comment : ''); });
   return out;
 }
 function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing left to buy'); return; } shareText('Shopping list', shopText()); }
@@ -1149,9 +1175,9 @@ function invLocFor(i) {
   const pick = want => L.find(l => l.toLowerCase() === want.toLowerCase());
   let g;
   if (i.category === 'Frozen') g = pick('Freezer');
-  else if (/wine|rioja|merlot|prosecco|champagne|claret|shiraz|malbec|sauvignon|chardonnay|pinot/i.test(i.text)) g = pick('Wine rack');
+  else if (i.category === 'Wine' || /wine|rioja|merlot|prosecco|champagne|claret|shiraz|malbec|sauvignon|chardonnay|pinot/i.test(i.text)) g = pick('Wine rack');
   else if (/Meat|Dairy/.test(i.category) || (i.category === 'Fruit & veg' && !/potato|onion|banana|garlic|apple|orange|lemon|lime|squash|swede/i.test(i.text))) g = pick('Fridge');
-  else if (/Household|Toiletries/.test(i.category)) g = '-';
+  else if (/Household|Toiletries|Cleaning|Health care/.test(i.category)) g = '-';
   return g || pick('Dry store') || L[0] || '-';
 }
 function checkout() {
@@ -1176,7 +1202,7 @@ function checkout() {
   $('#coGo').onclick = () => {
     const shopV = $('#co_shop').value.trim() || 'Unknown shop', date = $('#co_date').value || isoDay(new Date()), actual = $('#co_actual').value;
     const jid = uid();
-    const items = basket.map(i => ({ id: uid(), text: i.text, shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
+    const items = basket.map(i => ({ id: uid(), text: i.text, comment: i.comment || '', shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
     S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
     S.history.push(...items);
     let nInv = 0; S.settings.invLoc = S.settings.invLoc || {};
@@ -1255,7 +1281,7 @@ function addFromHistory(items) {
   const doAdd = fresh => {
     if (fresh) S.shopping = [];
     let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && i.text.toLowerCase() === h.text.toLowerCase())) return;
-      S.shopping.push(fixShop({ text: h.text, qty: h.qty, price: h.price, shop: h.shop, category: h.category, tag: h.tag })); n++; });
+      S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price, shop: h.shop, category: h.category, tag: h.tag })); n++; });
     save(); histSel.clear(); closeModal(); ui.shopTab = 'list'; ui.shopFilter = 'All'; saveUi(); viewShop(); toast(`Added ${n} item${n === 1 ? '' : 's'} to the list`);
   };
   if (!S.shopping.length) { doAdd(false); return; }
@@ -1318,7 +1344,9 @@ function planModal(dateKey, recipeId) {
   const slots = S.settings.slots, defSlot = slots.includes('Dinner') ? 'Dinner' : slots[slots.length - 1];
   const r = recipeId && R(recipeId);
   openModal(`<h3>${r ? 'Add “' + esc(r.title) + '” to planner' : 'Add a meal'}</h3>
-    <div class="grid2"><div><label for="pmDate">Day</label><input type="date" id="pmDate" value="${dateKey || isoDay(new Date())}"></div>
+    <label>Day</label><div class="chips wrap">${[...Array(10)].map((_, k) => { const d = addDays(new Date(), k), key = isoDay(d);
+      return `<button type="button" class="chip pmday ${key === (dateKey || isoDay(new Date())) ? 'on' : ''}" data-d="${key}" onclick="$('#pmDate').value=this.dataset.d;document.querySelectorAll('.pmday').forEach(c=>c.classList.toggle('on',c===this))">${k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })}</button>`; }).join('')}</div>
+    <div class="grid2"><div><label for="pmDate">…or pick a date</label><input type="date" id="pmDate" value="${dateKey || isoDay(new Date())}" onchange="document.querySelectorAll('.pmday').forEach(c=>c.classList.toggle('on',c.dataset.d===this.value))"></div>
     <div><label for="pmSlot">Meal</label><select id="pmSlot">${opts(slots, defSlot)}</select></div></div>
     ${r ? `<button class="btn primary block mt" onclick="addPlan({recipeId:'${r.id}'})">📅 Add to planner</button>` : `
     <label for="pmQ">Pick a recipe</label><input id="pmQ" type="search" placeholder="Search recipes…" oninput="pmList()">
