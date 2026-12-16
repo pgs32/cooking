@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.6';
+const VERSION = '2026-12-16.7';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -172,7 +172,7 @@ const uniq = a => [...new Set(a)];
 const isHeading = l => /^#/.test(l) || (/:$/.test(l) && l.length < 45);
 const stripHd = l => l.replace(/^#+\s*/, '').replace(/:$/, '');
 function fmtMins(m) { m = +m; if (!m) return ''; const h = Math.floor(m / 60), mm = m % 60; return (h ? h + ' h' : '') + (h && mm ? ' ' : '') + (mm ? mm + ' min' : ''); }
-function toast(msg, ms = 2200) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function toast(msg, ms = 2200) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
 function opts(list, sel) { return list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join(''); }
 function go(h) { location.hash = h; }
 function back() { if (history.length > 1) history.back(); else go('recipes'); }
@@ -1026,7 +1026,7 @@ function addShopping(lines, tag, extra) {
   let n = 0, skip = 0;
   lines.forEach(l => {
     l = String(l).trim(); if (!l || isHeading(l)) return;
-    if (S.shopping.some(i => !i.done && i.text.toLowerCase() === l.toLowerCase())) { skip++; return; }
+    if (S.shopping.some(i => !i.done && !i.unavail && i.text.toLowerCase() === l.toLowerCase())) { skip++; return; }
     S.shopping.push(fixShop(Object.assign({ text: l, tag: tag === 'Inventory' ? '' : (tag || ''), shop: curShop() ?? (S.settings.lastShop || '') }, extra || {}))); n++;
   });
   save(); return [n, skip];
@@ -1120,21 +1120,22 @@ const groupOf = (i, key) => key === 'category' || key === 'aisle' ? i.category |
 function viewShop() {
   ui.shopTab = ui.shopTab || 'list';
   setHeader('Shopping', { actions: ui.shopTab === 'list' ? [['＋ Add', 'shopEdit()'], ['📤', 'shareShop()']] : [] });
-  const t = ui.shopTab;
-  main.innerHTML = `<div class="seg">
-      <button class="${t === 'list' ? 'on' : ''}" onclick="ui.shopTab='list';saveUi();viewShop()">🛒 List <small class="muted">${S.shopping.length}</small></button>
+  const t = ui.shopTab, nUn = S.shopping.filter(i => i.unavail).length;
+  main.innerHTML = `<div class="seg" style="display:grid;grid-template-columns:1fr 1fr;gap:3px">
+      <button class="${t === 'list' ? 'on' : ''}" onclick="ui.shopTab='list';saveUi();viewShop()">🛒 List <small class="muted">${S.shopping.length - nUn}</small></button>
+      <button class="${t === 'unavail' ? 'on' : ''}" onclick="ui.shopTab='unavail';saveUi();viewShop()">🚫 Unavailable <small class="muted">${nUn}</small></button>
       <button class="${t === 'journal' ? 'on' : ''}" onclick="ui.shopTab='journal';saveUi();viewShop()">📒 Journal <small class="muted">${S.journal.length}</small></button>
       <button class="${t === 'history' ? 'on' : ''}" onclick="ui.shopTab='history';saveUi();viewShop()">🕘 History</button></div><div id="shopBody"></div>`;
   document.body.classList.toggle('has-cart', t === 'list');
-  ({ list: shopList, journal: viewJournal, history: viewHistory })[t]();
+  ({ list: shopList, unavail: viewUnavail, journal: viewJournal, history: viewHistory }[t] || shopList)();
 }
 function shopList() {
   const f = ui.shopFilter || 'All';
   if (f !== 'All' && f !== '-' && !S.settings.shops.includes(f)) ui.shopFilter = 'All';
-  const n = sh => S.shopping.filter(i => sh === '-' ? !i.shop : i.shop === sh).length, noShop = n('-');
+  const n = sh => S.shopping.filter(i => !i.unavail && (sh === '-' ? !i.shop : i.shop === sh)).length, noShop = n('-');
   const chip = (v, label, c) => `<button class="chip ${(ui.shopFilter || 'All') === v ? 'on' : ''}" data-v="${esc(v)}" onclick="setShopFilter(this.dataset.v)">${label}${c != null ? ` <small>${c}</small>` : ''}</button>`;
   $('#shopBody').innerHTML = `
-    <div class="chips wrap mb">${chip('All', 'All shops', S.shopping.length)}${S.settings.shops.map(sh => chip(sh, esc(sh), n(sh) || '')).join('')}${noShop ? chip('-', 'No shop', noShop) : ''}<button class="chip" onclick="manageShops()">⚙ Edit shops</button></div>
+    <div class="chips wrap mb">${chip('All', 'All shops', S.shopping.filter(i => !i.unavail).length)}${S.settings.shops.map(sh => chip(sh, esc(sh), n(sh) || '')).join('')}${noShop ? chip('-', 'No shop', noShop) : ''}<button class="chip" onclick="manageShops()">⚙ Edit shops</button></div>
     <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">＋ Add</button></form>
     <p class="hint">Type the item and tap Add to set its shop, quantity, category, tag and price. Tap any item on the list (or ✎) to change them.</p>
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -1150,7 +1151,7 @@ function shopList() {
 }
 function shopVisible() {
   const q = (ui.shopQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), f = ui.shopFilter || 'All';
-  return S.shopping.filter(i => (f === 'All' || (f === '-' ? !i.shop : i.shop === f)) && q.every(w => shopHay(i).includes(w)));
+  return S.shopping.filter(i => !i.unavail && (f === 'All' || (f === '-' ? !i.shop : i.shop === f)) && q.every(w => shopHay(i).includes(w)));
 }
 function renderShopItems() {
   const key = SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category';
@@ -1162,9 +1163,10 @@ function renderShopItems() {
     h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
       <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${i.comment ? `<div class="small" style="font-style:italic;white-space:pre-wrap">💬 ${esc(i.comment)}</div>` : ''}${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
       <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div>
+      <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1rem;padding:4px" onclick="markUnavail('${i.id}')" aria-label="Unavailable" title="Unavailable">🚫</button>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}')" aria-label="Edit">✎</button></div>`;
   }
-  $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.length ? 'Nothing matches.' : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
+  $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.some(i => !i.unavail) ? 'Nothing matches.' : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
   cartBar();
 }
 function cartBar() {
@@ -1193,7 +1195,8 @@ function shopEdit(id, preset) {
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
     <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
-    <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px"> In basket</label>
+    <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_un').checked=false"> In basket</label>
+    <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_un" ${i.unavail ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_done').checked=false"> 🚫 Unavailable (moves it to the Unavailable list)</label>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
       <button class="btn primary" onclick="shopSave(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
   if (!id && preset) { $('#se_cat').value = 'Other'; seGuess(); if (curShop() != null) $('#se_shop').value = curShop(); setTimeout(() => { $('#se_qty').focus(); $('#se_qty').select(); }, 50); }
@@ -1208,6 +1211,9 @@ function shopSave(id, another) {
   const text = $('#se_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
   const v = { text, qty: $('#se_qty').value === '' ? 1 : +$('#se_qty').value, price: $('#se_price').value === '' ? '' : +$('#se_price').value,
     shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), comment: $('#se_comment').value.trim(), done: $('#se_done').checked };
+  const un = $('#se_un').checked, old = id ? S.shopping.find(x => x.id === id) : null;
+  if (un && !(old && old.unavail)) Object.assign(v, { unavail: true, done: false, unShop: v.shop, unDate: isoDay(new Date()) });
+  if (!un) v.unavail = false;
   if (id) Object.assign(S.shopping.find(x => x.id === id), v); else S.shopping.push(fixShop(v));
   if (v.shop) S.settings.lastShop = v.shop;
   save(); closeModal(); viewShop();
@@ -1251,6 +1257,68 @@ async function doWatchShare(title, text) {
   try { await navigator.clipboard.writeText(title + '\n' + text); toast('Copied – paste it into a new Google Keep note'); } catch (e) { download('shopping-list.txt', title + '\n' + text); }
 }
 function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing left to buy'); return; } shareText('Shopping list', shopText()); }
+/* --- unavailable items: kept on a separate list until bought somewhere else --- */
+function markUnavail(id) {
+  const i = S.shopping.find(x => x.id === id); if (!i) return;
+  Object.assign(i, { unavail: true, done: false, unShop: i.shop, unDate: isoDay(new Date()) }); save(); renderShopItems(); viewShopTabsCount();
+  toast(`${i.text} moved to Unavailable`);
+}
+function viewShopTabsCount() { const b = document.querySelectorAll('#main .seg button'); if (b.length >= 2) { const n = S.shopping.filter(i => i.unavail).length; b[0].querySelector('small').textContent = S.shopping.length - n; b[1].querySelector('small').textContent = n; } }
+function viewUnavail() {
+  const q = (ui.unQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const list = S.shopping.filter(i => i.unavail && q.every(w => (shopHay(i) + ' ' + (i.unShop || '')).includes(w))).sort((a, b) => (b.unDate || '').localeCompare(a.unDate || '') || a.text.localeCompare(b.text));
+  $('#shopBody').innerHTML = `
+    <p class="muted small">Items a shop didn't have. When you find them elsewhere, tap <b>✓ Bought</b> to record the purchase in History, or <b>↩ Back to list</b> to shop for them at another shop.</p>
+    ${S.shopping.some(i => i.unavail) ? `<input type="search" placeholder="Search unavailable items…" value="${esc(ui.unQ || '')}" oninput="ui.unQ=this.value;clearTimeout(window._ut);window._ut=setTimeout(()=>{viewUnavail();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">` : ''}
+    <div class="card mt" style="padding:2px 10px">${list.map(i => `<div class="shop-item" style="align-items:flex-start;flex-wrap:wrap">
+      <div class="t" style="min-width:60%"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}<b>${esc(i.text)}</b></div>
+        ${i.comment ? `<div class="small" style="font-style:italic">💬 ${esc(i.comment)}</div>` : ''}
+        <div class="small" style="color:var(--danger)">🚫 Not at ${esc(i.unShop || 'the shop')}${i.unDate ? ' · ' + parseDay(i.unDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</div>
+        <div class="muted small">${esc([i.category, i.tag && '🏷 ' + i.tag].filter(Boolean).join(' · '))}</div></div>
+      <div class="nf" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;width:100%;margin-top:6px">
+        <button class="btn sm ok" onclick="unBought('${i.id}')">✓ Bought</button>
+        <button class="btn sm" onclick="unBack('${i.id}')">↩ Back to list</button>
+        <button class="btn sm" onclick="shopEdit('${i.id}')">✎</button>
+        <button class="btn sm danger" onclick="unDelete('${i.id}')" aria-label="Remove">🗑</button></div></div>`).join('')
+      || `<div class="empty">🚫<br>Nothing unavailable.<br><span class="small">Tap 🚫 next to an item on the list when a shop hasn't got it.</span></div>`}</div>`;
+}
+function unDelete(id) { const i = S.shopping.find(x => x.id === id); if (!i || !confirm(`Remove ${i.text} completely?`)) return; S.shopping = S.shopping.filter(x => x.id !== id); save(); viewShop(); }
+function unBack(id) {
+  const i = S.shopping.find(x => x.id === id); if (!i) return;
+  openModal(`<h3>↩ ${esc(i.text)} back to the list</h3><p class="muted">Which shop will you try next?</p>
+    <label for="ub_shop">Shop</label>${shopSelect('ub_shop', S.settings.shops.find(s => s !== i.unShop) || '')}
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="ubGo">↩ Move to list</button></div>`);
+  $('#ubGo').onclick = () => {
+    i.shop = $('#ub_shop').value; i.unavail = false; i.done = false;
+    if (i.unShop && !/not at /i.test(i.comment || '')) i.comment = ((i.comment ? i.comment + ' – ' : '') + 'not at ' + i.unShop).trim();
+    save(); closeModal(); viewShop(); toast(`${i.text} is back on the list${i.shop ? ' for ' + i.shop : ''}`);
+  };
+}
+function unBought(id) {
+  const i = S.shopping.find(x => x.id === id); if (!i) return;
+  openModal(`<h3>✓ Bought ${esc(i.text)}</h3>
+    <div class="grid2"><div><label for="ubb_shop">Where did you buy it?</label>${shopSelect('ubb_shop', S.settings.shops.find(s => s !== i.unShop) || '')}</div>
+      <div><label for="ubb_date">Date</label><input id="ubb_date" type="date" value="${isoDay(new Date())}"></div>
+      <div><label for="ubb_qty">Quantity</label><input id="ubb_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
+      <div><label for="ubb_price">Price for line (£)</label><input id="ubb_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div></div>
+    <label style="display:flex;gap:10px;align-items:center;font-size:.95rem;color:var(--ink)"><input type="checkbox" id="ubb_j" checked style="width:22px;height:22px"> Add to the spending journal</label>
+    <label for="ubb_loc">Into the inventory</label><select id="ubb_loc">${opts([...S.settings.locations.map(l => [l, locIcon(l) + ' ' + l]), ['-', "✕ Don't add"]], invLocFor(i))}</select>
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="ubbGo">✓ Save</button></div>`);
+  $('#ubbGo').onclick = () => {
+    const shop = $('#ubb_shop').value || 'Unknown shop', date = $('#ubb_date').value || isoDay(new Date()), qty = $('#ubb_qty').value === '' ? 1 : +$('#ubb_qty').value, price = $('#ubb_price').value === '' ? '' : +$('#ubb_price').value;
+    const jid = $('#ubb_j').checked ? uid() : 'nj-' + uid();
+    const h = { id: uid(), text: i.text, comment: i.comment || '', shop, category: i.category || 'Other', tag: i.tag, qty, price, date, journalId: jid, wasUnavailAt: i.unShop || '' };
+    const pc = priceChangeFor(h, S.history);
+    if ($('#ubb_j').checked) S.journal.push({ id: jid, date, shop, byCategory: { [h.category]: num0(price) }, total: Math.round(num0(price) * 100) / 100, actual: '', count: 1, items: [{ id: h.id, text: h.text, comment: h.comment, category: h.category, tag: h.tag, qty, price }], created: nowIso() });
+    S.history.push(h);
+    const loc = $('#ubb_loc').value; S.settings.invLoc = S.settings.invLoc || {}; S.settings.invLoc[i.text.toLowerCase()] = loc;
+    if (loc !== '-') { const ex = S.inventory.find(x => x.loc === loc && x.name.toLowerCase() === i.text.toLowerCase());
+      if (ex) { ex.qty = Math.round((num0(ex.qty) + qty) * 100) / 100; if (price !== '') ex.price = Math.round((num0(ex.price) + price) * 100) / 100; ex.bought = date; ex.updated = Date.now(); }
+      else S.inventory.push(fixInv({ name: i.text, qty, price, bought: date, loc })); }
+    S.shopping = S.shopping.filter(x => x.id !== id); if (shop !== 'Unknown shop') S.settings.lastShop = shop;
+    save(); closeModal(); viewShop(); stockBadge(); toast(`${i.text} bought at ${shop} – added to History${pc ? ' (price ' + (pc.diff > 0 ? 'up' : 'down') + ' ' + Math.abs(pc.pct).toFixed(0) + '%)' : ''}`, 3500);
+  };
+}
 /* --- checkout → journal + history + inventory --- */
 const num0 = v => v === '' || v == null || isNaN(v) ? 0 : +v;
 function invLocFor(i) {
@@ -1452,14 +1520,15 @@ function histCount() { const b = $('#histGo'); if (!b) return; const n = histSel
 function histToList() { const items = S.history.filter(h => histSel.has(h.id)); if (items.length) addFromHistory(items); }
 function addFromHistory(items) {
   const doAdd = fresh => {
-    if (fresh) S.shopping = [];
-    let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && i.text.toLowerCase() === h.text.toLowerCase())) return;
+    if (fresh) S.shopping = S.shopping.filter(i => i.unavail);
+    let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && !i.unavail && i.text.toLowerCase() === h.text.toLowerCase())) return;
       S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price, shop: h.shop, category: h.category, tag: h.tag })); n++; });
     save(); histSel.clear(); closeModal(); ui.shopTab = 'list'; ui.shopFilter = 'All'; saveUi(); viewShop(); toast(`Added ${n} item${n === 1 ? '' : 's'} to the list`);
   };
-  if (!S.shopping.length) { doAdd(false); return; }
+  const onList = S.shopping.filter(i => !i.unavail).length;
+  if (!onList) { doAdd(false); return; }
   openModal(`<h3>Add ${items.length} item${items.length === 1 ? '' : 's'}</h3><div class="menu-list">
-    <button id="afNew">🆕 <b>Start a new list</b><div class="muted">Clears the ${S.shopping.length} item${S.shopping.length === 1 ? '' : 's'} on the current list first</div></button>
+    <button id="afNew">🆕 <b>Start a new list</b><div class="muted">Clears the ${onList} item${onList === 1 ? '' : 's'} on the current list first (unavailable items are kept)</div></button>
     <button id="afAdd">➕ <b>Add to the current list</b></button><button onclick="closeModal()">Cancel</button></div>`);
   $('#afNew').onclick = () => doAdd(true); $('#afAdd').onclick = () => doAdd(false);
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16.7
+- Unavailable items: tap 🚫 on a list item (or tick "Unavailable" in the item form) to move it to a new 🚫 Unavailable list, noting which shop didn't have it and when
+- From Unavailable: ✓ Bought (choose shop, date, quantity, price) adds it to History, and optionally the spending journal and inventory, with price-change check; ↩ Back to list puts it back on the list for another shop; edit or remove
+- Unavailable items are left out of the list, basket totals, checkout, sharing and "start a new list"
+
 ## 2026-12-16.6
 - ⌚ Send to watch: shares the items still to buy (for the chosen shop, in aisle order) to Google Keep as one item per line, ready to turn into a checklist that shows on a Wear OS watch
 
