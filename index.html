@@ -144,7 +144,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-16.8';
+const VERSION = '2026-12-17.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1163,7 +1163,7 @@ function renderShopItems() {
     const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
     const meta = [key !== 'category' && i.category, key !== 'tag' && i.tag && '🏷 ' + i.tag, key !== 'shop' && i.shop].filter(Boolean).join(' · ');
     h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
-      <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${i.comment ? `<div class="small" style="font-style:italic;white-space:pre-wrap">💬 ${esc(i.comment)}</div>` : ''}${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}</div>
+      <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${i.comment ? `<div class="small" style="font-style:italic;white-space:pre-wrap">💬 ${esc(i.comment)}</div>` : ''}${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}${i.done && i.useBy ? `<div>${ubListBadge(i)}</div>` : ''}</div>
       <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1rem;padding:4px" onclick="markUnavail('${i.id}')" aria-label="Unavailable" title="Unavailable">🚫</button>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}')" aria-label="Edit">✎</button></div>`;
@@ -1183,7 +1183,56 @@ function cartBar() {
     <button class="btn ok nf" onclick="checkout()" ${inB.length ? '' : 'disabled'}>Checkout</button></div>`;
 }
 function quickAdd() { const v = $('#si').value.trim(); shopEdit(null, v); }
-function toggleShop(id) { const i = S.shopping.find(x => x.id === id); if (!i) return; i.done = !i.done; save(); renderShopItems(); }
+
+/* --- use-by prompt when an item goes in the basket (perishables only) --- */
+const PERISH_CATS = ['Meat & fish', 'Dairy', 'Cheese', 'Eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Frozen', 'Fruit & veg'];
+const NEVER_UB_CATS = ['Drink', 'Beer', 'Wine', 'Tinned products', 'Snacks', 'Coffee', 'Rice', 'Pasta', 'Flour', 'Breakfast cereal', 'Dried fruit', 'Seasoning', 'Sauces', 'Curry sauce', 'Food cupboard',
+  'Cleaning products', 'Household', 'Toiletries', 'Health care', 'Clothing'];
+const UB_NO_RE = /\b(tins?|tinned|cans?|canned|crisps|doritos|pringles|wine|beer|lager|cider|gin|vodka|whisky|rum|juice|squash|water|cola|lemonade)\b/i;
+const UB_YES_RE = /\b(biscuits?|cookies?|digestives?|hobnobs?|shortbread|fresh|chilled|bread|rolls|baguette|milk|cream|yog(h)?urt|butter|cheese|eggs?|chicken|beef|pork|lamb|mince|steak|sausages?|bacon|ham|turkey|duck|fish|salmon|cod|haddock|prawns?|tuna steak|frozen|ice ?cream)\b/i;
+function isPerishable(i) {
+  const t = i.text || '', c = i.category || '';
+  if (UB_YES_RE.test(t) && /biscuit|cookie|digestive|hobnob|shortbread/i.test(t)) return true; // biscuits even when filed under Snacks
+  if (NEVER_UB_CATS.includes(c) || UB_NO_RE.test(t)) return false;
+  return PERISH_CATS.includes(c) || UB_YES_RE.test(t);
+}
+const ubAsk = i => S.settings.askUseBy !== false && isPerishable(i) && !(S.settings.noUseBy || {})[(i.text || '').toLowerCase()];
+function ubListBadge(i) { return i.useBy ? useByBadge({ useBy: i.useBy, loc: '' }) : ''; }
+function useByPrompt(id) {
+  const i = S.shopping.find(x => x.id === id); if (!i) return;
+  const key = i.text.toLowerCase(), last = (S.settings.shelf || {})[key];
+  const quick = i.category === 'Frozen' || /frozen|ice ?cream/i.test(i.text)
+    ? [['+1 month', 30], ['+3 months', 91], ['+6 months', 182], ['+1 year', 365]]
+    : [['Today', 0], ['Tomorrow', 1], ['+2 days', 2], ['+3 days', 3], ['+5 days', 5], ['+1 week', 7], ['+2 weeks', 14]];
+  openModal(`<h3>📅 Use-by date?</h3>
+    <p style="margin:4px 0 8px"><b>${+i.qty !== 1 ? esc(fmtQ(+i.qty)) + ' × ' : ''}${esc(i.text)}</b></p>
+    <label for="ub_date">Use by (optional)</label><input id="ub_date" type="date" value="${esc(i.useBy || '')}">
+    <div class="quick">${last != null ? `<button class="chip" type="button" style="font-weight:700" onclick="ubIn(${last})">Same as last time (${last === 0 ? 'today' : last + ' day' + (last === 1 ? '' : 's')})</button>` : ''}${quick.map(([l, d]) => `<button class="chip" type="button" onclick="ubIn(${d})">${l}</button>`).join('')}</div>
+    <p class="hint">It goes into the inventory with this date when you check out. Leave it blank or tap Skip if you don't need one.</p>
+    <label style="display:flex;gap:10px;align-items:center;font-size:.9rem;color:var(--muted)"><input type="checkbox" id="ub_never" style="width:20px;height:20px"> Don't ask again for ${esc(i.text)}</label>
+    <div class="grid2 mt"><button class="btn" onclick="ubDone('${id}',false)">Skip</button><button class="btn primary" onclick="ubDone('${id}',true)">💾 Save date</button></div>`);
+}
+function ubIn(d) { $('#ub_date').value = isoDay(addDays(new Date(), d)); }
+function ubDone(id, keep) {
+  const i = S.shopping.find(x => x.id === id), never = $('#ub_never') && $('#ub_never').checked;
+  if (i) {
+    const key = i.text.toLowerCase();
+    if (never) { S.settings.noUseBy = S.settings.noUseBy || {}; S.settings.noUseBy[key] = 1; }
+    const v = keep ? $('#ub_date').value : '';
+    if (keep) {
+      i.useBy = v;
+      if (v) { const n = daysTo(v); if (n !== null && n >= 0) { S.settings.shelf = S.settings.shelf || {}; S.settings.shelf[key] = n; } }
+    }
+    save();
+  }
+  closeModal(); renderShopItems();
+  if (never) toast(`Won't ask for a use-by date for ${i ? i.text : 'this item'} again`);
+}
+function toggleShop(id) {
+  const i = S.shopping.find(x => x.id === id); if (!i) return;
+  i.done = !i.done; save(); renderShopItems();
+  if (i.done && ubAsk(i)) useByPrompt(id);
+}
 function shopEdit(id, preset) {
   const i = id ? S.shopping.find(x => x.id === id) : fixShop({ text: preset || '', shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
   openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
@@ -1197,6 +1246,7 @@ function shopEdit(id, preset) {
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
     <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    ${isPerishable(i) || i.useBy ? `<label for="se_ub">Use by (optional – goes into the inventory at checkout)</label><input id="se_ub" type="date" value="${esc(i.useBy || '')}">` : ''}
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_un').checked=false"> In basket</label>
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_un" ${i.unavail ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_done').checked=false"> 🚫 Unavailable (moves it to the Unavailable list)</label>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
@@ -1213,6 +1263,7 @@ function shopSave(id, another) {
   const text = $('#se_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
   const v = { text, qty: $('#se_qty').value === '' ? 1 : +$('#se_qty').value, price: $('#se_price').value === '' ? '' : +$('#se_price').value,
     shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), comment: $('#se_comment').value.trim(), done: $('#se_done').checked };
+  if ($('#se_ub')) v.useBy = $('#se_ub').value;
   const un = $('#se_un').checked, old = id ? S.shopping.find(x => x.id === id) : null;
   if (un && !(old && old.unavail)) Object.assign(v, { unavail: true, done: false, unShop: v.shop, unDate: isoDay(new Date()) });
   if (!un) v.unavail = false;
@@ -1350,7 +1401,7 @@ function checkout() {
     <div class="card mt"><div class="row between"><h3 style="margin:0">🧊 Into the inventory</h3>
       <button class="btn sm nf" type="button" onclick="document.querySelectorAll('#coInv select').forEach(x=>x.value='-')">None</button></div>
       <p class="hint">Choose where each item goes, or “Don't add” (e.g. household items). It remembers your choice for next time.</p>
-      <div id="coInv">${basket.map((i, k) => `<div class="row" style="padding:5px 0;border-bottom:1px dashed var(--line)"><div style="min-width:0;font-size:.9rem">${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}</div>
+      <div id="coInv">${basket.map((i, k) => `<div class="row" style="padding:5px 0;border-bottom:1px dashed var(--line)"><div style="min-width:0;font-size:.9rem">${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}${i.useBy ? ` ${ubListBadge(i)}` : ''}</div>
         <select class="nf" style="width:130px;padding:6px" data-k="${k}">${opts([...S.settings.locations.map(l => [l, locIcon(l) + ' ' + l]), ['-', "✕ Don't add"]], invLocFor(i))}</select></div>`).join('')}</div></div>
     <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="coGo">✓ Complete checkout</button></div>`);
   $('#coGo').onclick = () => {
@@ -1362,11 +1413,11 @@ function checkout() {
     S.history.push(...items);
     let nInv = 0; S.settings.invLoc = S.settings.invLoc || {};
     document.querySelectorAll('#coInv select').forEach(sel => {
-      const i = items[+sel.dataset.k], loc = sel.value; S.settings.invLoc[i.text.toLowerCase()] = loc;
+      const i = items[+sel.dataset.k], loc = sel.value, ub = basket[+sel.dataset.k].useBy || ''; S.settings.invLoc[i.text.toLowerCase()] = loc;
       if (loc === '-') return; nInv++;
       const ex = S.inventory.find(x => x.loc === loc && x.name.toLowerCase() === i.text.toLowerCase());
-      if (ex) { ex.qty = Math.round((num0(ex.qty) + num0(i.qty)) * 100) / 100; if (i.price !== '') ex.price = Math.round((num0(ex.price) + lineCost(i)) * 100) / 100; ex.bought = date; ex.updated = Date.now(); }
-      else S.inventory.push(fixInv({ name: i.text, qty: i.qty, price: i.price === '' ? '' : Math.round(lineCost(i) * 100) / 100, bought: date, loc }));
+      if (ex) { ex.qty = Math.round((num0(ex.qty) + num0(i.qty)) * 100) / 100; if (i.price !== '') ex.price = Math.round((num0(ex.price) + lineCost(i)) * 100) / 100; ex.bought = date; if (ub && (!ex.useBy || ub < ex.useBy)) ex.useBy = ub; ex.updated = Date.now(); }
+      else S.inventory.push(fixInv({ name: i.text, qty: i.qty, price: i.price === '' ? '' : Math.round(lineCost(i) * 100) / 100, bought: date, loc, useBy: ub }));
     });
     const ids = new Set(basket.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id));
     S.settings.lastShop = shopV; save(); closeModal(); stockBadge();
@@ -1746,6 +1797,8 @@ function viewData() {
     <label for="st_slots">Meals in the planner (comma separated)</label><input id="st_slots" value="${esc(S.settings.slots.join(', '))}">
     <label for="st_locs">Inventory places (comma separated)</label><input id="st_locs" value="${esc(S.settings.locations.join(', '))}">
     <label for="st_cats">Shopping categories (comma separated)</label><input id="st_cats" value="${esc(cats().join(', '))}">
+    <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink);margin-top:12px"><input type="checkbox" id="st_ub" ${S.settings.askUseBy !== false ? 'checked' : ''} style="width:22px;height:22px"> Ask for a use-by date when perishables go in the basket</label>
+    ${Object.keys(S.settings.noUseBy || {}).length ? `<p class="hint">Not asking for: ${esc(Object.keys(S.settings.noUseBy).join(', '))} · <a href="#" onclick="S.settings.noUseBy={};save();viewData();toast('Will ask for all perishables again');return false">ask for these again</a></p>` : ''}
     <label for="st_ws">Week starts on</label><select id="st_ws">${opts([['1', 'Monday'], ['0', 'Sunday'], ['6', 'Saturday']], String(S.settings.weekStart))}</select>
     <label for="st_px">Website import proxy (optional)</label><input id="st_px" value="${esc(S.settings.proxy)}" placeholder="https://your-proxy/?url={url}">
     <p class="hint">Browsers block apps from reading other websites directly, so imports go through a public relay. You can point this at your own (e.g. a self-hosted CORS proxy on the Pi); {url} is replaced by the page address.</p>
@@ -1802,7 +1855,7 @@ function exportPlan() {
 }
 function saveSettings() {
   const slots = uniq($('#st_slots').value.split(',').map(s => s.trim()).filter(Boolean));
-  S.settings.slots = slots.length ? slots : ['Dinner']; S.settings.weekStart = +$('#st_ws').value;
+  S.settings.slots = slots.length ? slots : ['Dinner']; S.settings.weekStart = +$('#st_ws').value; S.settings.askUseBy = $('#st_ub').checked;
   const cs = uniq($('#st_cats').value.split(',').map(s => s.trim()).filter(Boolean)); if (cs.length) S.settings.categories = sortCats(cs);
   const locs = uniq($('#st_locs').value.split(',').map(s => s.trim()).filter(Boolean)); if (locs.length) S.settings.locations = locs; S.settings.proxy = $('#st_px').value.trim();
   save(); toast('Settings saved'); viewData();
@@ -1825,11 +1878,11 @@ function useByBadge(i) {
   const n = daysTo(i.useBy); if (n === null) return '';
   const w = isWine(i.loc) ? 'Drink' : 'Use';
   if (n < 0) return `<span class="ub bad">${isWine(i.loc) ? 'Past drink-by' : 'Expired'} ${-n === 1 ? 'yesterday' : -n + ' days ago'}</span>`;
-  if (n === 0) return `<span class="ub soon">${w} today</span>`;
-  if (n <= 3) return `<span class="ub soon">${w} within ${n} day${n === 1 ? '' : 's'}</span>`;
+  if (n === 0) return `<span class="ub bad">${w} by today</span>`;
+  if (n <= 2) return `<span class="ub soon">${w} ${n === 1 ? 'by tomorrow' : 'within 2 days'}</span>`;
   return `<span class="ub ok">${w} by ${parseDay(i.useBy).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: n > 300 ? 'numeric' : undefined })}</span>`;
 }
-const isUrgent = i => { const n = daysTo(i.useBy); return n !== null && n <= 3; };
+const isUrgent = i => { const n = daysTo(i.useBy); return n !== null && n <= 2; };
 function stockBadge() {
   const a = document.querySelector('#tabs a[data-tab="stock"]'); if (!a) return;
   const n = S.inventory.filter(isUrgent).length; let b = a.querySelector('i');
@@ -1851,9 +1904,9 @@ function viewStock() {
   setHeader('Inventory', { actions: [['＋ Add', 'invModal()']] });
   ui.stockLoc = ui.stockLoc || 'All'; ui.stockSort = ui.stockSort || 'useby';
   const locs = S.settings.locations, cnt = l => S.inventory.filter(i => i.loc === l).length;
-  const urgent = S.inventory.filter(isUrgent), expired = urgent.filter(i => daysTo(i.useBy) < 0).length;
+  const urgent = S.inventory.filter(isUrgent), expired = urgent.filter(i => daysTo(i.useBy) <= 0).length;
   main.innerHTML = `
-    ${urgent.length ? `<div class="banner" style="cursor:pointer" onclick="ui.stockLoc='Use soon';viewStock()">⚠️ ${expired ? `<b>${expired}</b> past use-by date` : ''}${expired && urgent.length - expired ? ' · ' : ''}${urgent.length - expired ? `<b>${urgent.length - expired}</b> to use in the next 3 days` : ''} – tap to see</div>` : ''}
+    ${urgent.length ? `<div class="banner" style="cursor:pointer" onclick="ui.stockLoc='Use soon';viewStock()">⚠️ ${expired ? `<b>${expired}</b> on or past use-by date` : ''}${expired && urgent.length - expired ? ' · ' : ''}${urgent.length - expired ? `<b>${urgent.length - expired}</b> to use in the next 2 days` : ''} – tap to see</div>` : ''}
     <div class="seg" style="flex-wrap:wrap;overflow:visible">${['All', ...locs, ...(urgent.length ? ['Use soon'] : []), 'Archive'].map(l => `<button class="${ui.stockLoc === l ? 'on' : ''}" data-l="${esc(l)}" onclick="ui.stockLoc=this.dataset.l;saveUi();viewStock()">${l === 'All' ? 'All' : l === 'Use soon' ? '⚠️ Soon' : l === 'Archive' ? '🗄 Archive' : locIcon(l) + ' ' + esc(l)} <small class="muted">${l === 'All' ? S.inventory.length : l === 'Use soon' ? urgent.length : l === 'Archive' ? S.invArchive.length : cnt(l)}</small></button>`).join('')}</div>
     <input type="search" id="sq" placeholder="Search ${ui.stockLoc === 'Archive' ? 'archive' : 'inventory'}…" value="${esc(ui.stockQ || '')}" oninput="ui.stockQ=this.value;listStock()">
     <div class="row mt">${ui.stockLoc === 'Archive'

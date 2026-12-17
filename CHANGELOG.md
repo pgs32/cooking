@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17.1
+- Use-by prompt: ticking a perishable item into the basket (meat & fish, dairy, cheese, eggs, bread/bakery, cakes, pastry, savoury, frozen, fruit & veg, biscuits) asks for a use-by date, with quick buttons (Today … +2 weeks; +1 month … +1 year for frozen) and "Same as last time"; Skip or leave blank to carry on. Not asked for drink, beer, wine, tinned products, crisps/snacks, store-cupboard or non-food items
+- The date shows on the item while it's in the basket and can be changed in the item form; at checkout it goes into the inventory with the item (the earlier date is kept if it joins an existing item) but not into History or the journal
+- "Don't ask again" for a single item; Data → Settings can turn the prompt off or re-enable items
+- Use-by colours: green more than 2 days away, amber within 2 days, red on the use-by date or after; "use soon" warnings now cover the next 2 days
+
 ## 2026-12-16.8
 - Import recipe page shows a reminder at the top: "On a recipe page, tap the address bar, type Save to Cooking and tap the bookmark in the suggestions", with a link to set up the bookmark
 
