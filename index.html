@@ -117,6 +117,13 @@ th{color:var(--acc2)}
 .ub{display:inline-block;border-radius:6px;padding:0 6px;font-size:.74rem;font-weight:700}
 .ub.bad{background:#f6d4d4;color:var(--danger)}.ub.soon{background:#fde9c8;color:#8a5a10}.ub.ok{background:#e4eedb;color:var(--ok)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.calc{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.calc .scr{font-size:1.25rem;font-weight:700;text-align:right;min-height:1.6em;word-break:break-all}
+.calc .res{text-align:right;color:var(--muted);font-size:.95rem;min-height:1.3em;margin-bottom:6px}
+.calc .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.calc .keys button{padding:12px 0;font-size:1.15rem;font-weight:600;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.calc .keys button.op{background:var(--chip)}
+.calc .keys button.eq{background:var(--acc);color:#fff;border-color:transparent}
 .cartbar{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:19;display:flex;gap:10px;align-items:center;background:#fffaf0;border-top:2px solid var(--ok);padding:8px 12px;box-shadow:0 -2px 8px rgba(0,0,0,.08);max-width:760px;margin:0 auto}
 .cartbar .bar{height:6px;background:var(--chip);border-radius:3px;margin:4px 0;overflow:hidden}.cartbar .bar span{display:block;height:100%;background:var(--ok)}
 body.has-cart .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
@@ -144,7 +151,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-17.1';
+const VERSION = '2026-12-17.2';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1233,18 +1240,22 @@ function toggleShop(id) {
   i.done = !i.done; save(); renderShopItems();
   if (i.done && ubAsk(i)) useByPrompt(id);
 }
-function shopEdit(id, preset) {
+let seFrom = '';
+function shopEdit(id, preset, from) {
+  seFrom = from || '';
   const i = id ? S.shopping.find(x => x.id === id) : fixShop({ text: preset || '', shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
-  openModal(`<h3>${id ? 'Edit item' : 'Add item'}</h3>
+  openModal(`${seFrom === 'checkout' ? `<button class="btn sm" type="button" onclick="seFrom='';checkout()">← Back to checkout</button>` : ''}<h3>${id ? 'Edit item' : 'Add item'}</h3>
     <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
     <label for="se_comment">Comments</label><textarea id="se_comment" style="min-height:56px" placeholder="e.g. the large bag, check for offers, Helen's brand">${esc(i.comment || '')}</textarea>
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
       <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
-      <div><label for="se_price">Price for line (£)</label><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></div>
+      <div><label for="se_price">Price for line (£)</label><div style="display:flex;gap:6px"><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}" style="min-width:0">
+        <button class="btn nf" type="button" style="padding:0 10px;flex:none" onclick="calcToggle()" aria-label="Calculator" title="Calculator">🧮</button></div></div>
       <div><label for="se_shop">Shop</label>${shopSelect('se_shop', i.shop)}</div>
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
+    <div id="calc" class="calc" hidden></div>
     <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     ${isPerishable(i) || i.useBy ? `<label for="se_ub">Use by (optional – goes into the inventory at checkout)</label><input id="se_ub" type="date" value="${esc(i.useBy || '')}">` : ''}
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_done" ${i.done ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_un').checked=false"> In basket</label>
@@ -1253,6 +1264,51 @@ function shopEdit(id, preset) {
       <button class="btn primary" onclick="shopSave(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
   if (!id && preset) { $('#se_cat').value = 'Other'; seGuess(); if (curShop() != null) $('#se_shop').value = curShop(); setTimeout(() => { $('#se_qty').focus(); $('#se_qty').select(); }, 50); }
   else if (!id) setTimeout(() => $('#se_text').focus(), 50);
+}
+/* --- calculator for the line price --- */
+let calcX = '';
+function calcToggle() {
+  const el = $('#calc'); if (!el) return;
+  if (!el.hidden) { el.hidden = true; return; }
+  calcX = $('#se_price').value || '';
+  el.hidden = false; calcDraw();
+}
+function calcEval(x) {
+  const t = String(x).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').match(/\d*\.?\d+|[-+*/()]/g) || [];
+  let k = 0;
+  const num = () => {
+    const tk = t[k];
+    if (tk === '-') { k++; return -num(); }
+    if (tk === '+') { k++; return num(); }
+    if (tk === '(') { k++; const v = add(); if (t[k] === ')') k++; return v; }
+    if (tk != null && /\d/.test(tk)) { k++; return parseFloat(tk); }
+    throw 0;
+  };
+  const mul = () => { let v = num(); while (t[k] === '*' || t[k] === '/') { const o = t[k++], r = num(); v = o === '*' ? v * r : v / r; } return v; };
+  const add = () => { let v = mul(); while (t[k] === '+' || t[k] === '-') { const o = t[k++], r = mul(); v = o === '+' ? v + r : v - r; } return v; };
+  try { if (!t.length) return null; const v = add(); return k === t.length && isFinite(v) ? Math.round(v * 100) / 100 : null; } catch (e) { return null; }
+}
+function calcDraw() {
+  const el = $('#calc'); if (!el) return;
+  const r = calcEval(calcX), q = +$('#se_qty').value || 1;
+  const keys = [['C', 'op'], ['(', 'op'], [')', 'op'], ['÷', 'op'], ['7'], ['8'], ['9'], ['×', 'op'], ['4'], ['5'], ['6'], ['−', 'op'], ['1'], ['2'], ['3'], ['+', 'op'], ['0'], ['.'], ['⌫', 'op'], ['=', 'eq']];
+  el.innerHTML = `<div class="scr">${esc(calcX) || '<span class="muted">0</span>'}</div>
+    <div class="res">${r !== null && calcX ? '= ' + money(r) : ''}</div>
+    <div class="keys">${keys.map(([k, c]) => `<button type="button" class="${c || ''}" onclick="calcKey('${k}')">${k}</button>`).join('')}</div>
+    <div class="grid2 mt"><button class="btn" type="button" onclick="calcKey('q')">× quantity (${esc(fmtQ(q))})</button>
+      <button class="btn primary" type="button" onclick="calcUse()" ${r === null || r < 0 ? 'disabled' : ''}>Use ${r !== null && r >= 0 ? money(r) : ''}</button></div>`;
+}
+function calcKey(k) {
+  if (k === 'C') calcX = '';
+  else if (k === '⌫') calcX = calcX.slice(0, -1);
+  else if (k === '=') { const r = calcEval(calcX); if (r !== null) calcX = String(r); }
+  else if (k === 'q') { const q = +$('#se_qty').value || 1; calcX = calcX ? (/[-+×÷−]/.test(calcX) ? '(' + calcX + ')' : calcX) + '×' + fmtQ(q) : ''; }
+  else calcX += k;
+  calcDraw();
+}
+function calcUse() {
+  const r = calcEval(calcX); if (r === null || r < 0) return;
+  $('#se_price').value = r.toFixed(2); $('#calc').hidden = true; toast('Line price set to ' + money(r));
 }
 function seGuess() {
   const t = $('#se_text').value.trim(), last = S.history.slice().reverse().find(h => h.text.toLowerCase() === t.toLowerCase());
@@ -1270,9 +1326,13 @@ function shopSave(id, another) {
   if (id) Object.assign(S.shopping.find(x => x.id === id), v); else S.shopping.push(fixShop(v));
   if (v.shop) S.settings.lastShop = v.shop;
   save(); closeModal(); viewShop();
+  if (seFrom === 'checkout' && !another) { seFrom = ''; if (shopVisible().some(x => x.done)) { checkout(); toast('Saved'); return; } }
   if (another) shopEdit(); else toast(id ? 'Saved' : 'Added ' + text);
 }
-function shopDelete(id) { S.shopping = S.shopping.filter(x => x.id !== id); save(); closeModal(); viewShop(); }
+function shopDelete(id) {
+  S.shopping = S.shopping.filter(x => x.id !== id); save(); closeModal(); viewShop();
+  if (seFrom === 'checkout') { seFrom = ''; if (shopVisible().some(x => x.done)) checkout(); }
+}
 function untickAll() { shopVisible().forEach(i => i.done = false); save(); renderShopItems(); }
 function clearShop() {
   const vis = shopVisible(); if (!vis.length) return;
@@ -1400,9 +1460,10 @@ function checkout() {
     <label for="co_actual">Actual amount paid (optional – e.g. from the receipt)</label><input id="co_actual" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(total || 0).toFixed(2)}">
     <div class="card mt"><div class="row between"><h3 style="margin:0">🧊 Into the inventory</h3>
       <button class="btn sm nf" type="button" onclick="document.querySelectorAll('#coInv select').forEach(x=>x.value='-')">None</button></div>
-      <p class="hint">Choose where each item goes, or “Don't add” (e.g. household items). It remembers your choice for next time.</p>
-      <div id="coInv">${basket.map((i, k) => `<div class="row" style="padding:5px 0;border-bottom:1px dashed var(--line)"><div style="min-width:0;font-size:.9rem">${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}${i.useBy ? ` ${ubListBadge(i)}` : ''}</div>
-        <select class="nf" style="width:130px;padding:6px" data-k="${k}">${opts([...S.settings.locations.map(l => [l, locIcon(l) + ' ' + l]), ['-', "✕ Don't add"]], invLocFor(i))}</select></div>`).join('')}</div></div>
+      <p class="hint">Choose where each item goes, or “Don't add” (e.g. household items). It remembers your choice for next time. Tap an item or ✎ to change its quantity or price.</p>
+      <div id="coInv">${basket.map((i, k) => `<div class="row" style="padding:5px 0;border-bottom:1px dashed var(--line);gap:6px"><div style="min-width:0;flex:1;font-size:.9rem;cursor:pointer" onclick="shopEdit('${i.id}',null,'checkout')">${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}${i.useBy ? ` ${ubListBadge(i)}` : ''}<div class="small" style="font-weight:700">${i.price !== '' ? money(lineCost(i)) : '<span class="muted">£ –</span>'}</div></div>
+        <button class="nf" type="button" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}',null,'checkout')" aria-label="Edit ${esc(i.text)}">✎</button>
+        <select class="nf" style="width:120px;padding:6px" data-k="${k}">${opts([...S.settings.locations.map(l => [l, locIcon(l) + ' ' + l]), ['-', "✕ Don't add"]], invLocFor(i))}</select></div>`).join('')}</div></div>
     <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="coGo">✓ Complete checkout</button></div>`);
   $('#coGo').onclick = () => {
     const shopV = $('#co_shop').value.trim() || 'Unknown shop', date = $('#co_date').value || isoDay(new Date()), actual = $('#co_actual').value;

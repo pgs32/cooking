@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17.2
+- Calculator: 🧮 button next to "Price for line" in the item form – keypad with + − × ÷ and brackets, a "× quantity" button (e.g. 0.25 × 3 bananas) and "Use £x.xx" to fill the price
+- Basket items can be edited from the checkout screen: each line shows its price, and tapping it (or ✎) opens the item form; saving or deleting takes you back to checkout with the totals updated
+
 ## 2026-12-17.1
 - Use-by prompt: ticking a perishable item into the basket (meat & fish, dairy, cheese, eggs, bread/bakery, cakes, pastry, savoury, frozen, fruit & veg, biscuits) asks for a use-by date, with quick buttons (Today … +2 weeks; +1 month … +1 year for frozen) and "Same as last time"; Skip or leave blank to carry on. Not asked for drink, beer, wine, tinned products, crisps/snacks, store-cupboard or non-food items
 - The date shows on the item while it's in the basket and can be changed in the item form; at checkout it goes into the inventory with the item (the earlier date is kept if it joins an existing item) but not into History or the journal
