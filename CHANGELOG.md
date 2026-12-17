@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-17.3
+- Unit pricing: the item form asks for the unit price; the line price is quantity × unit price (shown under the line price on the list, e.g. "2 × £0.99"). Existing items keep their line price, shown as a unit price. "÷ quantity" turns a known line total (e.g. a weighed item) into a unit price
+- Keypad: tapping the unit price opens the app's own keypad instead of the phone keyboard – digits, . + − × ÷ ( ) % ⌫ C – with the result and line total shown as you type
+- Shopping list filter: All / In basket / Outstanding
+- Finished sections: when every item in a section is in the basket or marked unavailable, the section is shaded pale red with a ✓
+- Inventory: 📅 Use-by calendar – month view of use-by dates coloured green/amber/red, previous/next month, tap a day to see (and open) its items; follows the location filter and search
+
 ## 2026-12-17.2
 - Calculator: 🧮 button next to "Price for line" in the item form – keypad with + − × ÷ and brackets, a "× quantity" button (e.g. 0.25 × 3 bananas) and "Use £x.xx" to fill the price
 - Basket items can be edited from the checkout screen: each line shows its price, and tapping it (or ✎) opens the item form; saving or deleting takes you back to checkout with the totals updated

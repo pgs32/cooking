@@ -117,6 +117,15 @@ th{color:var(--acc2)}
 .ub{display:inline-block;border-radius:6px;padding:0 6px;font-size:.74rem;font-weight:700}
 .ub.bad{background:#f6d4d4;color:var(--danger)}.ub.soon{background:#fde9c8;color:#8a5a10}.ub.ok{background:#e4eedb;color:var(--ok)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.shop-item.sec-done{background:#f9dcdc;margin:0 -10px;padding-left:14px;padding-right:14px}
+.group-h.sec-done{color:#a84a4a}
+.ub-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.ub-cal .dow{font-size:.7rem;text-align:center;color:var(--muted);font-weight:700;padding:2px 0}
+.ub-cal .d{min-height:62px;border:1px solid var(--line);border-radius:8px;padding:2px 3px;background:var(--card);font-size:.68rem;overflow:hidden;cursor:pointer}
+.ub-cal .d.out{opacity:.35}.ub-cal .d.today{border:2px solid var(--acc)}.ub-cal .d.sel{background:var(--chip)}
+.ub-cal .d .n{font-weight:700;font-size:.75rem}
+.ub-cal .d .it{display:block;border-radius:4px;padding:0 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ub-ok{background:#d9eed2;color:#2f5a22}.ub-soon{background:#f8e3b8;color:#7a4e08}.ub-bad{background:#f6cfcf;color:#8a2424}
 .calc{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
 .calc .scr{font-size:1.25rem;font-weight:700;text-align:right;min-height:1.6em;word-break:break-all}
 .calc .res{text-align:right;color:var(--muted);font-size:.95rem;min-height:1.3em;margin-bottom:6px}
@@ -151,7 +160,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-17.2';
+const VERSION = '2026-12-17.3';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1030,7 +1039,10 @@ function fixShop(i) {
   if (!x.category) x.category = guessCat(x.text);
   return x;
 }
-const lineCost = i => +i.price || 0; // price = what was paid for the whole line
+const lineCost = i => +i.price || 0; // price = the whole line (quantity × unit price)
+// unit price for an item: the stored unit price, or worked out from an older line price
+const unitOf = i => i.unitP !== undefined && i.unitP !== '' && i.unitP !== null ? +i.unitP : (i.price === '' || i.price == null ? '' : Math.round((+i.price / (+i.qty > 0 ? +i.qty : 1)) * 10000) / 10000);
+const fmtUnit = u => u === '' ? '' : String(Math.round(u * 10000) / 10000);
 function addShopping(lines, tag, extra) {
   let n = 0, skip = 0;
   lines.forEach(l => {
@@ -1148,6 +1160,7 @@ function shopList() {
     <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">＋ Add</button></form>
     <p class="hint">Type the item and tap Add to set its shop, quantity, category, tag and price. Tap any item on the list (or ✎) to change them.</p>
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <div class="seg mt" id="shopShowSeg"></div>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
     <div class="row mt">
       <select aria-label="Sort" onchange="ui.shopSort=this.value;saveUi();renderShopItems()">${opts(SHOP_SORTS.map(([v, l]) => [v, 'Sort: ' + (v === 'aisle' ? 'Aisle order' + (curShop() && layoutFor(curShop()) ? ' (' + curShop() + ')' : '') : l)]), SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category')}</select>
@@ -1158,24 +1171,38 @@ function shopList() {
     <div id="cartBar"></div>`;
   renderShopItems();
 }
+function shopShowOk(i) { const v = ui.shopShow || 'all'; return v === 'all' || (v === 'basket' ? i.done : !i.done); }
+function sectionDone(key) {
+  const f = ui.shopFilter || 'All', by = {};
+  S.shopping.filter(i => f === 'All' || (f === '-' ? !i.shop : i.shop === f)).forEach(i => {
+    const g = groupOf(i, key); if (g === null) return;
+    (by[g] = by[g] || []).push(i);
+  });
+  const done = new Set(); Object.entries(by).forEach(([g, L]) => { if (L.length && L.every(i => i.done || i.unavail)) done.add(g); });
+  return done;
+}
 function shopVisible() {
   const q = (ui.shopQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), f = ui.shopFilter || 'All';
   return S.shopping.filter(i => !i.unavail && (f === 'All' || (f === '-' ? !i.shop : i.shop === f)) && q.every(w => shopHay(i).includes(w)));
 }
 function renderShopItems() {
   const key = SHOP_SORTS.some(s => s[0] === ui.shopSort) ? ui.shopSort : 'category';
-  const list = sortItems(shopVisible(), key);
+  const list = sortItems(shopVisible().filter(shopShowOk), key), fin = sectionDone(key);
   let h = '', grp = null;
   for (const i of list) {
-    const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
+    const g = groupOf(i, key), sd = g !== null && fin.has(g) ? ' sec-done' : '';
+    if (g !== null && g !== grp) { h += `<div class="group-h${sd}">${esc(g)}${sd ? ' ✓' : ''}</div>`; grp = g; }
     const meta = [key !== 'category' && i.category, key !== 'tag' && i.tag && '🏷 ' + i.tag, key !== 'shop' && i.shop].filter(Boolean).join(' · ');
-    h += `<div class="shop-item ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
+    h += `<div class="shop-item ${i.done ? 'done' : ''}${sd}"><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleShop('${i.id}')" aria-label="In basket">
       <div class="t" onclick="shopEdit('${i.id}')"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div>${i.comment ? `<div class="small" style="font-style:italic;white-space:pre-wrap">💬 ${esc(i.comment)}</div>` : ''}${meta ? `<div class="muted small">${esc(meta)}</div>` : ''}${i.done && i.useBy ? `<div>${ubListBadge(i)}</div>` : ''}</div>
-      <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) : '<span class="muted small">£ –</span>'}</div>
+      <div class="nf" style="text-align:right;font-weight:700;min-width:54px" onclick="shopEdit('${i.id}')">${i.price !== '' ? money(lineCost(i)) + (+i.qty !== 1 ? `<div class="muted small" style="font-weight:400">${esc(fmtQ(+i.qty))} × ${money(unitOf(i))}</div>` : '') : '<span class="muted small">£ –</span>'}</div>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1rem;padding:4px" onclick="markUnavail('${i.id}')" aria-label="Unavailable" title="Unavailable">🚫</button>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="shopEdit('${i.id}')" aria-label="Edit">✎</button></div>`;
   }
-  $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.some(i => !i.unavail) ? 'Nothing matches.' : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
+  const sv = shopVisible(), nb = sv.filter(i => i.done).length, sw = $('#shopShowSeg');
+  if (sw) sw.innerHTML = [['all', 'All', sv.length], ['basket', '🧺 In basket', nb], ['out', '⏳ Outstanding', sv.length - nb]].map(([v, l, c]) =>
+    `<button class="${(ui.shopShow || 'all') === v ? 'on' : ''}" onclick="ui.shopShow='${v}';saveUi();renderShopItems()">${l} <small class="muted">${c}</small></button>`).join('');
+  $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.some(i => !i.unavail) ? ((ui.shopShow || 'all') === 'basket' ? 'Nothing in the basket yet.' : (ui.shopShow || 'all') === 'out' ? 'Everything is in the basket 🎉' : 'Nothing matches.') : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
   cartBar();
 }
 function cartBar() {
@@ -1249,12 +1276,12 @@ function shopEdit(id, preset, from) {
     <label for="se_comment">Comments</label><textarea id="se_comment" style="min-height:56px" placeholder="e.g. the large bag, check for offers, Helen's brand">${esc(i.comment || '')}</textarea>
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
-      <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}"></div>
-      <div><label for="se_price">Price for line (£)</label><div style="display:flex;gap:6px"><input id="se_price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}" style="min-width:0">
-        <button class="btn nf" type="button" style="padding:0 10px;flex:none" onclick="calcToggle()" aria-label="Calculator" title="Calculator">🧮</button></div></div>
+      <div><label for="se_qty">Quantity</label><input id="se_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(i.qty)}" oninput="calcDraw()" onfocus="calcClose()"></div>
+      <div><label for="se_price">Unit price (£)</label><input id="se_price" type="text" inputmode="none" autocomplete="off" value="${esc(fmtUnit(unitOf(i)))}" placeholder="Tap for keypad" onfocus="calcOpen()" onclick="calcOpen()" oninput="calcDraw()"></div>
       <div><label for="se_shop">Shop</label>${shopSelect('se_shop', i.shop)}</div>
       <div><label for="se_cat">Category</label><select id="se_cat">${opts(uniq([...cats(), i.category].filter(Boolean)), i.category || 'Other')}</select></div>
     </div>
+    <div class="muted small" id="se_line" style="text-align:right;margin-top:4px"></div>
     <div id="calc" class="calc" hidden></div>
     <label for="se_tag">Tag</label><input id="se_tag" list="dlTags" value="${esc(i.tag)}" placeholder="e.g. recipe name, party, weekly"><datalist id="dlTags">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     ${isPerishable(i) || i.useBy ? `<label for="se_ub">Use by (optional – goes into the inventory at checkout)</label><input id="se_ub" type="date" value="${esc(i.useBy || '')}">` : ''}
@@ -1262,62 +1289,62 @@ function shopEdit(id, preset, from) {
     <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink)"><input type="checkbox" id="se_un" ${i.unavail ? 'checked' : ''} style="width:22px;height:22px" onchange="if(this.checked)$('#se_done').checked=false"> 🚫 Unavailable (moves it to the Unavailable list)</label>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="shopDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="shopSave(null,true)">Save &amp; add another</button>`}
       <button class="btn primary" onclick="shopSave(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  calcDraw();
   if (!id && preset) { $('#se_cat').value = 'Other'; seGuess(); if (curShop() != null) $('#se_shop').value = curShop(); setTimeout(() => { $('#se_qty').focus(); $('#se_qty').select(); }, 50); }
   else if (!id) setTimeout(() => $('#se_text').focus(), 50);
 }
-/* --- calculator for the line price --- */
-let calcX = '';
-function calcToggle() {
-  const el = $('#calc'); if (!el) return;
-  if (!el.hidden) { el.hidden = true; return; }
-  calcX = $('#se_price').value || '';
-  el.hidden = false; calcDraw();
-}
+/* --- unit price keypad (no phone keyboard needed) --- */
+function calcOpen() { const el = $('#calc'); if (!el || !el.hidden) return; el.hidden = false; calcDraw(); }
+function calcClose() { const el = $('#calc'); if (el) el.hidden = true; }
 function calcEval(x) {
-  const t = String(x).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').match(/\d*\.?\d+|[-+*/()]/g) || [];
+  const t = String(x).replace(/£/g, '').replace(/×|x/gi, '*').replace(/÷/g, '/').replace(/−/g, '-').match(/\d*\.?\d+|[-+*/()%]/g) || [];
   let k = 0;
+  const post = v => { while (t[k] === '%') { k++; v = v / 100; } return v; };
   const num = () => {
     const tk = t[k];
     if (tk === '-') { k++; return -num(); }
     if (tk === '+') { k++; return num(); }
-    if (tk === '(') { k++; const v = add(); if (t[k] === ')') k++; return v; }
-    if (tk != null && /\d/.test(tk)) { k++; return parseFloat(tk); }
+    if (tk === '(') { k++; const v = add(); if (t[k] === ')') k++; return post(v); }
+    if (tk != null && /\d/.test(tk)) { k++; return post(parseFloat(tk)); }
     throw 0;
   };
   const mul = () => { let v = num(); while (t[k] === '*' || t[k] === '/') { const o = t[k++], r = num(); v = o === '*' ? v * r : v / r; } return v; };
   const add = () => { let v = mul(); while (t[k] === '+' || t[k] === '-') { const o = t[k++], r = mul(); v = o === '+' ? v + r : v - r; } return v; };
-  try { if (!t.length) return null; const v = add(); return k === t.length && isFinite(v) ? Math.round(v * 100) / 100 : null; } catch (e) { return null; }
+  try { if (!t.length) return null; const v = add(); return k === t.length && isFinite(v) ? Math.round(v * 10000) / 10000 : null; } catch (e) { return null; }
 }
 function calcDraw() {
-  const el = $('#calc'); if (!el) return;
-  const r = calcEval(calcX), q = +$('#se_qty').value || 1;
-  const keys = [['C', 'op'], ['(', 'op'], [')', 'op'], ['÷', 'op'], ['7'], ['8'], ['9'], ['×', 'op'], ['4'], ['5'], ['6'], ['−', 'op'], ['1'], ['2'], ['3'], ['+', 'op'], ['0'], ['.'], ['⌫', 'op'], ['=', 'eq']];
-  el.innerHTML = `<div class="scr">${esc(calcX) || '<span class="muted">0</span>'}</div>
-    <div class="res">${r !== null && calcX ? '= ' + money(r) : ''}</div>
-    <div class="keys">${keys.map(([k, c]) => `<button type="button" class="${c || ''}" onclick="calcKey('${k}')">${k}</button>`).join('')}</div>
-    <div class="grid2 mt"><button class="btn" type="button" onclick="calcKey('q')">× quantity (${esc(fmtQ(q))})</button>
-      <button class="btn primary" type="button" onclick="calcUse()" ${r === null || r < 0 ? 'disabled' : ''}>Use ${r !== null && r >= 0 ? money(r) : ''}</button></div>`;
+  const f = $('#se_price'); if (!f) return;
+  const x = f.value.trim(), u = x === '' ? '' : calcEval(x), q = $('#se_qty').value === '' ? 1 : +$('#se_qty').value;
+  const plain = /^\d*\.?\d+$/.test(x);
+  $('#se_line').innerHTML = x === '' ? 'No price' : u === null ? '<span style="color:var(--danger)">Check the sum</span>'
+    : `${!plain ? `= ${money(u)} each · ` : ''}${q !== 1 ? `${esc(fmtQ(q))} × ${money(u)} = ` : ''}<b>Line ${money(Math.round(u * q * 100) / 100)}</b>`;
+  const el = $('#calc'); if (!el || el.hidden) return;
+  const keys = [['C', 'op'], ['(', 'op'], [')', 'op'], ['÷', 'op'], ['7'], ['8'], ['9'], ['×', 'op'], ['4'], ['5'], ['6'], ['−', 'op'], ['1'], ['2'], ['3'], ['+', 'op'], ['0'], ['.'], ['%', 'op'], ['⌫', 'op']];
+  el.innerHTML = `<div class="keys">${keys.map(([k, c]) => `<button type="button" class="${c || ''}" onmousedown="event.preventDefault()" onclick="calcKey('${k}')">${k}</button>`).join('')}</div>
+    <div class="grid2 mt"><button class="btn" type="button" onmousedown="event.preventDefault()" onclick="calcKey('q')" title="Use when you know the line total, e.g. a weighed item">÷ quantity (${esc(fmtQ(q))})</button>
+      <button class="btn primary" type="button" onclick="calcKey('=')">= Done</button></div>
+    <p class="hint" style="margin:6px 0 0">Type the price of one item – the line price is worked out from the quantity. Know only the total? Type it and tap ÷ quantity.</p>`;
 }
 function calcKey(k) {
-  if (k === 'C') calcX = '';
-  else if (k === '⌫') calcX = calcX.slice(0, -1);
-  else if (k === '=') { const r = calcEval(calcX); if (r !== null) calcX = String(r); }
-  else if (k === 'q') { const q = +$('#se_qty').value || 1; calcX = calcX ? (/[-+×÷−]/.test(calcX) ? '(' + calcX + ')' : calcX) + '×' + fmtQ(q) : ''; }
-  else calcX += k;
-  calcDraw();
-}
-function calcUse() {
-  const r = calcEval(calcX); if (r === null || r < 0) return;
-  $('#se_price').value = r.toFixed(2); $('#calc').hidden = true; toast('Line price set to ' + money(r));
+  const f = $('#se_price'); let x = f.value;
+  if (k === 'C') x = '';
+  else if (k === '⌫') x = x.slice(0, -1);
+  else if (k === '=') { const r = calcEval(x); if (x.trim() && r === null) { toast('That sum doesn\'t work – check it'); return; } if (r !== null) x = fmtUnit(r); f.value = x; calcClose(); calcDraw(); f.blur(); return; }
+  else if (k === 'q') { const q = $('#se_qty').value === '' ? 1 : +$('#se_qty').value; if (!x.trim() || !q) return; x = (/[-+×÷−*/%]/.test(x) ? '(' + x + ')' : x) + '÷' + fmtQ(q); }
+  else x += k;
+  f.value = x; calcDraw();
 }
 function seGuess() {
   const t = $('#se_text').value.trim(), last = S.history.slice().reverse().find(h => h.text.toLowerCase() === t.toLowerCase());
-  if (last) { $('#se_cat').value = last.category; if ($('#se_price').value === '' && last.price !== '') $('#se_price').value = last.price; if (!$('#se_shop').value) $('#se_shop').value = last.shop; }
+  if (last) { $('#se_cat').value = last.category; if ($('#se_price').value === '' && last.price !== '') { $('#se_price').value = fmtUnit(unitOf(last)); calcDraw(); } if (!$('#se_shop').value) $('#se_shop').value = last.shop; }
   else if ($('#se_cat').value === 'Other') $('#se_cat').value = guessCat(t);
 }
 function shopSave(id, another) {
   const text = $('#se_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
-  const v = { text, qty: $('#se_qty').value === '' ? 1 : +$('#se_qty').value, price: $('#se_price').value === '' ? '' : +$('#se_price').value,
+  const ux = $('#se_price').value.trim(), uv = ux === '' ? '' : calcEval(ux);
+  if (uv === null || (uv !== '' && uv < 0)) { toast('Check the unit price'); calcOpen(); return; }
+  const qv = $('#se_qty').value === '' ? 1 : +$('#se_qty').value;
+  const v = { text, qty: qv, unitP: uv, price: uv === '' ? '' : Math.round(uv * qv * 100) / 100,
     shop: $('#se_shop').value.trim(), category: $('#se_cat').value, tag: $('#se_tag').value.trim(), comment: $('#se_comment').value.trim(), done: $('#se_done').checked };
   if ($('#se_ub')) v.useBy = $('#se_ub').value;
   const un = $('#se_un').checked, old = id ? S.shopping.find(x => x.id === id) : null;
@@ -1636,7 +1663,7 @@ function addFromHistory(items) {
   const doAdd = fresh => {
     if (fresh) S.shopping = S.shopping.filter(i => i.unavail);
     let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && !i.unavail && i.text.toLowerCase() === h.text.toLowerCase())) return;
-      S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price, shop: h.shop, category: h.category, tag: h.tag })); n++; });
+      S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price, unitP: h.price === '' ? '' : unitOf(h), shop: h.shop, category: h.category, tag: h.tag })); n++; });
     save(); histSel.clear(); closeModal(); ui.shopTab = 'list'; ui.shopFilter = 'All'; saveUi(); viewShop(); toast(`Added ${n} item${n === 1 ? '' : 's'} to the list`);
   };
   const onList = S.shopping.filter(i => !i.unavail).length;
@@ -1969,6 +1996,7 @@ function viewStock() {
   main.innerHTML = `
     ${urgent.length ? `<div class="banner" style="cursor:pointer" onclick="ui.stockLoc='Use soon';viewStock()">⚠️ ${expired ? `<b>${expired}</b> on or past use-by date` : ''}${expired && urgent.length - expired ? ' · ' : ''}${urgent.length - expired ? `<b>${urgent.length - expired}</b> to use in the next 2 days` : ''} – tap to see</div>` : ''}
     <div class="seg" style="flex-wrap:wrap;overflow:visible">${['All', ...locs, ...(urgent.length ? ['Use soon'] : []), 'Archive'].map(l => `<button class="${ui.stockLoc === l ? 'on' : ''}" data-l="${esc(l)}" onclick="ui.stockLoc=this.dataset.l;saveUi();viewStock()">${l === 'All' ? 'All' : l === 'Use soon' ? '⚠️ Soon' : l === 'Archive' ? '🗄 Archive' : locIcon(l) + ' ' + esc(l)} <small class="muted">${l === 'All' ? S.inventory.length : l === 'Use soon' ? urgent.length : l === 'Archive' ? S.invArchive.length : cnt(l)}</small></button>`).join('')}</div>
+    ${ui.stockLoc !== 'Archive' ? `<div class="seg mt" style="display:grid;grid-template-columns:1fr 1fr;gap:3px"><button class="${ui.stockView !== 'cal' ? 'on' : ''}" onclick="ui.stockView='list';saveUi();viewStock()">☰ List</button><button class="${ui.stockView === 'cal' ? 'on' : ''}" onclick="ui.stockView='cal';saveUi();viewStock()">📅 Use-by calendar</button></div>` : ''}
     <input type="search" id="sq" placeholder="Search ${ui.stockLoc === 'Archive' ? 'archive' : 'inventory'}…" value="${esc(ui.stockQ || '')}" oninput="ui.stockQ=this.value;listStock()">
     <div class="row mt">${ui.stockLoc === 'Archive'
       ? `<select onchange="ui.arcSort=this.value;saveUi();listStock()" aria-label="Sort">${opts([['gone', 'Most recently used up'], ['name', 'Name A–Z'], ['loc', 'Where it was kept'], ['bought', 'Date bought']], ui.arcSort || 'gone')}</select>`
@@ -1976,9 +2004,42 @@ function viewStock() {
     <div id="slist" class="mt"></div>`;
   listStock();
 }
+/* --- use-by calendar (month view) --- */
+function ubCls(d) { const n = daysTo(d); return n === null ? '' : n <= 0 ? 'ub-bad' : n <= 2 ? 'ub-soon' : 'ub-ok'; }
+function ubCalendar(q) {
+  const L = ui.stockLoc, now = new Date();
+  const items = S.inventory.filter(i => i.useBy && (L === 'All' || (L === 'Use soon' ? isUrgent(i) : i.loc === L)) && (!q || (i.name + ' ' + i.notes + ' ' + i.loc).toLowerCase().includes(q)));
+  const noDate = S.inventory.filter(i => !i.useBy && (L === 'All' || i.loc === L)).length;
+  if (!ui.calMonth) { const first = items.map(i => i.useBy).filter(d => d >= isoDay(now)).sort()[0]; ui.calMonth = (first || isoDay(now)).slice(0, 7); }
+  const [Y, M] = ui.calMonth.split('-').map(Number), start = new Date(Y, M - 1, 1);
+  const lead = (start.getDay() - S.settings.weekStart + 7) % 7, gridStart = addDays(start, -lead);
+  const daysIn = new Date(Y, M, 0).getDate(), cells = Math.ceil((lead + daysIn) / 7) * 7, today = isoDay(now);
+  const byDay = {}; items.forEach(i => (byDay[i.useBy] = byDay[i.useBy] || []).push(i));
+  const dows = [...Array(7)].map((_, k) => addDays(gridStart, k).toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2));
+  const inMonth = items.filter(i => i.useBy.slice(0, 7) === ui.calMonth).length;
+  let g = dows.map(d => `<div class="dow">${d}</div>`).join('');
+  for (let k = 0; k < cells; k++) {
+    const d = addDays(gridStart, k), key = isoDay(d), L2 = (byDay[key] || []).sort((a, b) => a.name.localeCompare(b.name));
+    g += `<div class="d${d.getMonth() !== M - 1 ? ' out' : ''}${key === today ? ' today' : ''}${key === ui.calDay ? ' sel' : ''}" onclick="ui.calDay='${key}';listStock()">
+      <div class="n">${d.getDate()}</div>${L2.slice(0, 3).map(i => `<span class="it ${ubCls(i.useBy)}">${esc(i.name)}</span>`).join('')}${L2.length > 3 ? `<span class="muted">+${L2.length - 3} more</span>` : ''}</div>`;
+  }
+  const sel = ui.calDay && byDay[ui.calDay] ? byDay[ui.calDay] : null;
+  $('#slist').innerHTML = `<div class="card">
+    <div class="row between"><button class="btn sm nf" onclick="ubMonth(-1)" aria-label="Previous month">‹</button>
+      <div style="text-align:center"><b>${start.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b><div class="muted small">${inMonth} item${inMonth === 1 ? '' : 's'} to use this month</div></div>
+      <button class="btn sm nf" onclick="ubMonth(1)" aria-label="Next month">›</button></div>
+    <div class="ub-cal mt">${g}</div>
+    <div class="quick" style="justify-content:center;font-size:.75rem"><span class="it ub-ok" style="padding:1px 6px;border-radius:4px">More than 2 days</span><span class="ub-soon" style="padding:1px 6px;border-radius:4px">Within 2 days</span><span class="ub-bad" style="padding:1px 6px;border-radius:4px">Use-by day or past</span>
+      ${ui.calMonth !== today.slice(0, 7) ? `<button class="chip" onclick="ui.calMonth='${today.slice(0, 7)}';ui.calDay='${today}';listStock()">Today</button>` : ''}</div></div>
+  ${ui.calDay ? `<div class="card"><h3 style="margin:0 0 6px">${parseDay(ui.calDay).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
+    ${sel ? sel.map(i => `<div class="shop-item" style="cursor:pointer" onclick="invModal('${i.id}')"><span class="nf">${locIcon(i.loc)}</span><div class="t">${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.name)}<div>${useByBadge(i)}</div></div><span class="muted small nf">${esc(i.loc)}</span></div>`).join('') : '<p class="muted small" style="margin:0">Nothing to use by this day.</p>'}</div>` : ''}
+  ${noDate ? `<p class="hint">${noDate} item${noDate === 1 ? ' has' : 's have'} no use-by date, so ${noDate === 1 ? "isn't" : "aren't"} on the calendar.</p>` : ''}`;
+}
+function ubMonth(d) { const [Y, M] = ui.calMonth.split('-').map(Number), x = new Date(Y, M - 1 + d, 1); ui.calMonth = isoDay(x).slice(0, 7); ui.calDay = ''; listStock(); }
 function listStock() {
   const q = (ui.stockQ || '').toLowerCase().trim(), L = ui.stockLoc;
   if (L === 'Archive') { listArchive(q); return; }
+  if (ui.stockView === 'cal') { ubCalendar(q); return; }
   let list = S.inventory.filter(i => (L === 'All' || (L === 'Use soon' ? isUrgent(i) : i.loc === L)) && (!q || (i.name + ' ' + i.notes + ' ' + i.loc).toLowerCase().includes(q)));
   const by = { useby: (a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
     new: (a, b) => (b.bought || '').localeCompare(a.bought || ''), old: (a, b) => (a.bought || '9999').localeCompare(b.bought || '9999'), price: (a, b) => (+b.price || 0) - (+a.price || 0) };
