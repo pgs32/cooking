@@ -1,5 +1,9 @@
 # 2027 – changelog
 
+## 2026-12-18.1
+- Books tab: new wish list above the read/listened-to list, with title, author, priority, cost and format (Book, eBook or Audiobook); sorted by priority with a running total cost and format filter
+- "Finished it" moves a wish-list title straight onto the read list (pick month, rating and review); eBook added as a format; wish list in backup/restore and its own CSV export
+
 ## 2026-12-15.4
 - New Weight tab for Simon and Helen: date, who, weight (kg or stones & pounds) with BMI worked out from each person's height
 - Line graph at the top with buttons for Simon/Helen weight and BMI and time range (1 month to all), healthy BMI band and tap-to-read values
