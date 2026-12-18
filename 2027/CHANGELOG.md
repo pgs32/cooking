@@ -1,5 +1,9 @@
 # 2027 – changelog
 
+## 2026-12-18.2
+- New Goals tab: goal, whose (Simon, Helen or both), category, priority, status (not started, on track, behind, done, dropped), target date, optional measure (so far / target / unit) or a checklist of steps, why it matters and notes
+- Progress bars, overdue target dates highlighted, filter by person and status, sort by category, priority, date or progress; included in backup/restore and its own CSV export
+
 ## 2026-12-18.1
 - Books tab: new wish list above the read/listened-to list, with title, author, priority, cost and format (Book, eBook or Audiobook); sorted by priority with a running total cost and format filter
 - "Finished it" moves a wish-list title straight onto the read list (pick month, rating and review); eBook added as a format; wish list in backup/restore and its own CSV export

@@ -114,6 +114,10 @@ th{color:var(--acc2)}
 .bk .ic{font-size:1.5rem;flex:none}
 .bk .rv{font-size:.85rem;color:var(--ink);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
 .stars{color:#c99a2e;letter-spacing:1px}
+.gl{padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}.gl:last-child{border:0}
+.gs{display:inline-block;font-size:.72rem;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.gs.g-On{background:#dceaf4;color:var(--holiday)}.gs.g-Behind{background:#f6e2d6;color:var(--hi)}.gs.g-Done{background:#e4eedb;color:var(--money)}.gs.g-Dropped{text-decoration:line-through;opacity:.6}
+.gstep{display:flex;gap:8px;align-items:center;padding:5px 0}.gstep span{flex:1}.gstep button{border:0;background:none;color:var(--muted);font-size:1rem}
 .starpick button{background:none;border:0;font-size:1.7rem;color:#c99a2e;padding:0 3px}
 </style>
 </head>
@@ -126,13 +130,14 @@ th{color:var(--acc2)}
   <a href="#list/money" data-tab="money"><span>💷</span>Money</a>
   <a href="#list/holiday" data-tab="holiday"><span>✈️</span>Holidays</a>
   <a href="#timeline" data-tab="timeline"><span>🗓</span>Timeline</a>
+  <a href="#goals" data-tab="goals"><span>🎯</span>Goals</a>
   <a href="#books" data-tab="books"><span>📚</span>Books</a>
   <a href="#weight" data-tab="weight"><span>⚖️</span>Weight</a>
   <a href="#data" data-tab="data"><span>💾</span>Data</a>
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-18.1';
+const VERSION = '2026-12-18.2';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -185,7 +190,7 @@ function openModal(html) { closeModal(); const bg = document.createElement('div'
 function closeModal() { const m = $('#modal'); if (m) m.remove(); }
 
 /* ---------- data ---------- */
-function blank() { return { version: 1, items: [], books: [], wish: [], weights: [], settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
+function blank() { return { version: 1, items: [], books: [], wish: [], goals: [], weights: [], settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
@@ -194,7 +199,7 @@ function fixItem(x) {
   i.priority = +i.priority || 2;
   return i;
 }
-function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.weights = Array.isArray(d.weights) ? d.weights : []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.goals = (Array.isArray(d.goals) ? d.goals : []).map(fixGoal); d.weights = Array.isArray(d.weights) ? d.weights : []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
@@ -227,7 +232,7 @@ function render() {
   const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   closeModal();
-  ({ weight: viewWeight, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  ({ weight: viewWeight, goals: viewGoals, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
   if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
 }
 window.addEventListener('hashchange', render);
@@ -553,14 +558,14 @@ function viewData() {
     <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
-    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button>
+    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportGoals()">Goals (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button>
     <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
     <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
     <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
   <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
-  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.wish.length} on wish list · ${S.weights.length} weigh-ins · stored privately on this phone</p>`;
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.wish.length} on wish list · ${S.goals.length} goals · ${S.weights.length} weigh-ins · stored privately on this phone</p>`;
 }
 async function backup(share) {
   S.meta.lastBackup = nowIso(); save();
@@ -572,13 +577,14 @@ function restoreFile(file) {
   if (!file) return; const rd = new FileReader();
   rd.onload = () => {
     let j; try { j = JSON.parse(rd.result); if (!Array.isArray(j.items)) throw 0; } catch (e) { toast('That is not a 2027 backup file'); return; }
-    openModal(`<h3>Restore backup</h3><p>${j.items.length} plans${(j.books || []).length ? ', ' + j.books.length + ' books' : ''}${(j.wish || []).length ? ', ' + j.wish.length + ' on the wish list' : ''}${j.exported ? ', made ' + fmtD(j.exported.slice(0, 10)) : ''}.</p><div class="menu-list">
+    openModal(`<h3>Restore backup</h3><p>${j.items.length} plans${(j.books || []).length ? ', ' + j.books.length + ' books' : ''}${(j.wish || []).length ? ', ' + j.wish.length + ' on the wish list' : ''}${(j.goals || []).length ? ', ' + j.goals.length + ' goals' : ''}${j.exported ? ', made ' + fmtD(j.exported.slice(0, 10)) : ''}.</p><div class="menu-list">
       <button id="rM">🔀 <b>Merge</b><div class="muted">Add to what is here; newer copies win</div></button>
       <button id="rR" style="color:var(--danger)">♻️ <b>Replace everything</b></button></div>`);
     $('#rR').onclick = () => { if (!confirm('Replace ALL plans with the backup?')) return; const { app, appVersion, exported, ...d } = j; S = normalise(d); save(); closeModal(); toast('Restored'); go('overview'); render(); };
     $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
       nj.weights.forEach(x => { if (!S.weights.some(w => w.id === x.id)) { S.weights.push(x); a++; } });
       nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
+      nj.goals.forEach(x => { const e = S.goals.find(g => g.id === x.id); if (!e) { S.goals.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.wish.forEach(x => { if (S.books.some(b => b.fromWish === x.id)) return; const e = S.wish.find(w => w.id === x.id); if (!e) { S.wish.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
   };
   rd.readAsText(file);
@@ -596,6 +602,105 @@ function exportSteps() {
   download(YEAR + '-steps-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 function wipe() { if (!confirm('Delete ALL plans from this phone?') || !confirm('Really? Make sure you have a backup.')) return; S = blank(); save(); go('overview'); render(); }
+
+/* ================= GOALS ================= */
+const G_STATUS = ['Not started', 'On track', 'Behind', 'Done', 'Dropped'];
+const G_CATS = ['Health & fitness', 'Learning & skills', 'Hobbies', 'Personal', 'Family & friends', 'Home life', 'Travel & experiences', 'Other'];
+const G_WHO = ['Simon', 'Helen', 'Both'];
+function fixGoal(x) {
+  const t = nowIso();
+  const g = Object.assign({ id: uid(), title: '', who: 'Simon', category: 'Personal', priority: 2, status: 'Not started', due: '', target: '', current: '', unit: '', steps: [], why: '', notes: '', added: t, updated: t }, x || {});
+  if (!Array.isArray(g.steps)) g.steps = []; g.priority = +g.priority || 2; return g;
+}
+function gProgress(g) {
+  if (g.status === 'Done') return 1;
+  if (num(g.target) > 0) return Math.max(0, Math.min(1, num(g.current) / num(g.target)));
+  if (g.steps.length) return g.steps.filter(x => x.done).length / g.steps.length;
+  return null;
+}
+const gBadge = s => `<span class="gs g-${esc(s.split(' ')[0])}">${esc(s)}</span>`;
+const gNum = v => v === '' || v == null ? '' : (+v).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+function gDetail(g) {
+  if (num(g.target) > 0) return `${gNum(g.current || 0)} of ${gNum(g.target)}${g.unit ? ' ' + esc(g.unit) : ''}`;
+  if (g.steps.length) return `${g.steps.filter(x => x.done).length} of ${g.steps.length} steps`;
+  return '';
+}
+function viewGoals() {
+  setHeader('Goals ' + YEAR, { actions: [['＋ Add', 'goalModal()']] });
+  ui.gWho = ui.gWho || 'All'; ui.gSt = ui.gSt || 'Active'; ui.gSort = ui.gSort || 'category';
+  const live = S.goals.filter(g => g.status !== 'Dropped'), done = live.filter(g => g.status === 'Done').length;
+  const ps = live.map(gProgress).filter(p => p !== null), avg = ps.length ? ps.reduce((t, p) => t + p, 0) / ps.length : 0;
+  main.innerHTML = `
+    <div class="stat">
+      <div class="card"><b>${live.length}</b><span>🎯 Goals</span></div>
+      <div class="card"><b>${done}</b><span>✅ Done</span></div>
+      <div class="card"><b>${ps.length ? Math.round(avg * 100) + '%' : '–'}</b><span>📈 Average progress</span></div>
+    </div>
+    <div class="seg">${['All', ...G_WHO].map(w => `<button class="${ui.gWho === w ? 'on' : ''}" onclick="ui.gWho='${w}';saveUi();viewGoals()">${w}</button>`).join('')}</div>
+    <div class="chips">${['Active', 'All', ...G_STATUS].map(st => `<button class="chip ${ui.gSt === st ? 'on' : ''}" onclick="ui.gSt='${st}';saveUi();viewGoals()">${st === 'Active' ? 'Not finished' : st}</button>`).join('')}</div>
+    <div class="row mt"><select onchange="ui.gSort=this.value;saveUi();viewGoals()" aria-label="Sort">${opts([['category', 'By category'], ['priority', 'By priority'], ['due', 'By target date'], ['progress', 'Least progress first'], ['title', 'Name A–Z']], ui.gSort)}</select></div>
+    <div id="glist" class="mt"></div>`;
+  const list = S.goals.filter(g => (ui.gWho === 'All' || g.who === ui.gWho || (g.who === 'Both' && ui.gWho !== 'Both'))
+    && (ui.gSt === 'All' || (ui.gSt === 'Active' ? !['Done', 'Dropped'].includes(g.status) : g.status === ui.gSt)));
+  const byPri = (a, b) => a.priority - b.priority || (a.due || '9').localeCompare(b.due || '9') || a.title.localeCompare(b.title);
+  const srt = { category: (a, b) => G_CATS.indexOf(a.category) - G_CATS.indexOf(b.category) || byPri(a, b), priority: byPri,
+    due: (a, b) => (a.due || '9').localeCompare(b.due || '9') || byPri(a, b), progress: (a, b) => (gProgress(a) ?? -1) - (gProgress(b) ?? -1) || byPri(a, b), title: (a, b) => a.title.localeCompare(b.title) };
+  list.sort(srt[ui.gSort] || srt.category);
+  const today = isoDay(new Date());
+  const row = g => { const p = gProgress(g), d = gDetail(g), late = g.due && g.due < today && !['Done', 'Dropped'].includes(g.status);
+    return `<div class="gl" onclick="goalModal('${g.id}')"><div class="row between"><b style="min-width:0">${esc(g.title)}</b><span class="nf">${priBadge(g.priority)}</span></div>
+      <div class="small mt" style="margin-top:3px">${gBadge(g.status)} <span class="muted">${esc(g.who)}${g.due ? ` · <span class="${late ? 'over' : ''}">by ${fmtD(g.due)}</span>` : ''}${d ? ' · ' + d : ''}</span></div>
+      ${p !== null ? `<div class="bar"><span style="width:${Math.round(p * 100)}%"></span></div>` : ''}</div>`; };
+  let h = '';
+  if (ui.gSort === 'category') { for (const c of G_CATS) { const l = list.filter(g => g.category === c); if (l.length) h += `<div style="font-weight:700;color:var(--acc2);margin:14px 2px 6px">${esc(c)} <span class="muted small">${l.length}</span></div><div class="card" style="padding:2px 10px">${l.map(row).join('')}</div>`; }
+    const o = list.filter(g => !G_CATS.includes(g.category)); if (o.length) h += `<div class="card" style="padding:2px 10px">${o.map(row).join('')}</div>`; }
+  else if (list.length) h = `<div class="card" style="padding:2px 10px">${list.map(row).join('')}</div>`;
+  $('#glist').innerHTML = !S.goals.length ? `<div class="empty">🎯<br>No goals yet.<br><button class="btn primary mt" onclick="goalModal()">＋ Add a goal</button></div>` : h || '<div class="empty">Nothing matches.</div>';
+}
+let gSteps = [];
+function goalModal(id) {
+  const g = id ? S.goals.find(x => x.id === id) : fixGoal({ who: ui.gWho && ui.gWho !== 'All' ? ui.gWho : 'Simon' });
+  if (!g) return; gSteps = g.steps.map(x => Object.assign({}, x));
+  const cats = G_CATS.includes(g.category) ? G_CATS : [g.category, ...G_CATS];
+  openModal(`<h3>${id ? 'Edit' : 'New'} goal</h3>
+    <label for="g_t">Goal *</label><input id="g_t" value="${esc(g.title)}" placeholder="e.g. Walk 1,000 miles, learn Spanish">
+    <div class="grid2"><div><label for="g_w">Whose goal</label><select id="g_w">${opts(G_WHO, g.who)}</select></div>
+      <div><label for="g_c">Category</label><select id="g_c">${opts(cats, g.category)}</select></div>
+      <div><label for="g_p">Priority</label><select id="g_p">${opts([[1, 'High'], [2, 'Medium'], [3, 'Low']], g.priority)}</select></div>
+      <div><label for="g_s">Status</label><select id="g_s">${opts(G_STATUS, g.status)}</select></div></div>
+    <label for="g_d">Target date</label><input id="g_d" type="date" value="${esc(g.due)}">
+    <label>Measure it (optional)</label>
+    <div class="grid2" style="grid-template-columns:1fr 1fr 1fr"><input id="g_cur" type="number" step="any" inputmode="decimal" placeholder="So far" value="${esc(g.current)}" aria-label="Progress so far"><input id="g_tg" type="number" step="any" inputmode="decimal" placeholder="Target" value="${esc(g.target)}" aria-label="Target"><input id="g_u" placeholder="Unit" value="${esc(g.unit)}" aria-label="Unit, e.g. miles"></div>
+    <p class="hint">e.g. 120 of 1000 miles. Or leave blank and use steps below.</p>
+    <label>Steps</label><div id="gStepList"></div>
+    <div class="row"><input id="g_ns" placeholder="Add a step" onkeydown="if(event.key==='Enter'){event.preventDefault();addGStep()}"><button class="btn nf" type="button" onclick="addGStep()">＋</button></div>
+    <label for="g_y">Why it matters</label><input id="g_y" value="${esc(g.why)}">
+    <label for="g_n">Notes</label><textarea id="g_n" placeholder="Progress, ideas, reminders…">${esc(g.notes)}</textarea>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delGoal('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}
+      <button class="btn primary" onclick="saveGoal(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  drawGSteps();
+  if (!id) setTimeout(() => { const e = $('#g_t'); if (e) e.focus(); }, 50);
+}
+function drawGSteps() {
+  $('#gStepList').innerHTML = gSteps.map((x, k) => `<div class="gstep"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="gSteps[${k}].done=this.checked" aria-label="Done"><span>${esc(x.text)}</span><button type="button" onclick="gSteps.splice(${k},1);drawGSteps()" aria-label="Remove step">✕</button></div>`).join('');
+}
+function addGStep() { const i = $('#g_ns'), t = i.value.trim(); if (!t) return; gSteps.push({ text: t, done: false }); i.value = ''; drawGSteps(); i.focus(); }
+function saveGoal(id) {
+  const title = $('#g_t').value.trim(); if (!title) { toast('Please enter the goal'); return; }
+  const pending = $('#g_ns').value.trim(); if (pending) gSteps.push({ text: pending, done: false });
+  const nv = v => v === '' ? '' : +v;
+  const v = { title, who: $('#g_w').value, category: $('#g_c').value, priority: +$('#g_p').value, status: $('#g_s').value, due: $('#g_d').value,
+    current: nv($('#g_cur').value), target: nv($('#g_tg').value), unit: $('#g_u').value.trim(), steps: gSteps, why: $('#g_y').value.trim(), notes: $('#g_n').value.trim(), updated: nowIso() };
+  if (id) Object.assign(S.goals.find(x => x.id === id), v); else S.goals.push(fixGoal(Object.assign({ id: uid(), added: nowIso() }, v)));
+  save(); closeModal(); viewGoals(); toast(id ? 'Saved' : 'Added ' + title);
+}
+function delGoal(id) { const g = S.goals.find(x => x.id === id); if (!confirm(`Delete the goal "${g.title}"?`)) return; S.goals = S.goals.filter(x => x.id !== id); save(); closeModal(); viewGoals(); }
+function exportGoals() {
+  const rows = [['Goal', 'Whose', 'Category', 'Priority', 'Status', 'Target date', 'So far', 'Target', 'Unit', 'Progress %', 'Steps', 'Why', 'Notes']];
+  S.goals.slice().sort((a, b) => G_CATS.indexOf(a.category) - G_CATS.indexOf(b.category) || a.priority - b.priority).forEach(g => { const p = gProgress(g);
+    rows.push([g.title, g.who, g.category, PRI[g.priority], g.status, g.due, g.current, g.target, g.unit, p === null ? '' : Math.round(p * 100), g.steps.map(x => `${x.done ? '[x]' : '[ ]'} ${x.text}`).join('\n'), g.why, g.notes]); });
+  download(YEAR + '-goals-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
+}
 
 /* ================= BOOKS ================= */
 const FORMATS = { Book: '📖', eBook: '📱', Audiobook: '🎧' };
