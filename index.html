@@ -145,6 +145,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 .status{margin-top:10px;font-size:.88rem}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-2px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.rec-btn{background:none;border:1px solid var(--line);border-radius:8px;font-size:.95rem;padding:2px 6px;opacity:.45;filter:grayscale(1)}.rec-btn.on{opacity:1;filter:none;border-color:currentColor;background:#e6f3ec}
 </style>
 </head>
 <body>
@@ -160,7 +161,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-17.3';
+const VERSION = '2026-12-19.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -208,7 +209,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 /* ---------- data ---------- */
 function blank() {
   return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], invArchive: [], journal: [], history: [],
-    settings: { priceMode: 'line', listsV: 5, layouts: { Aldi: ALDI_LAYOUT.slice() }, shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'] },
+    settings: { priceMode: 'line', listsV: 5, layouts: { Aldi: ALDI_LAYOUT.slice() }, shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'], recurring: {} },
     meta: { created: nowIso(), lastBackup: null } };
 }
 function fixRecipe(r) {
@@ -228,6 +229,7 @@ function normalise(d) {
   d.shopping = Array.isArray(d.shopping) ? d.shopping.map(fixShop) : [];
   d.journal = Array.isArray(d.journal) ? d.journal : [];
   d.history = Array.isArray(d.history) ? d.history : [];
+  if (!d.settings.recurring || typeof d.settings.recurring !== 'object') d.settings.recurring = {};
   if (noShops) d.settings.shops = uniq([...DEF_SHOPS, ...d.shopping.map(i => i.shop).filter(Boolean)]);
   if (upd2) { // Dec 2026: Zubr shop, extra categories, "Drinks" renamed "Drink"
     if (!d.settings.shops.some(x => x.toLowerCase() === 'zubr')) d.settings.shops.push('Zubr');
@@ -1158,7 +1160,8 @@ function shopList() {
   $('#shopBody').innerHTML = `
     <div class="chips wrap mb">${chip('All', 'All shops', S.shopping.filter(i => !i.unavail).length)}${S.settings.shops.map(sh => chip(sh, esc(sh), n(sh) || '')).join('')}${noShop ? chip('-', 'No shop', noShop) : ''}<button class="chip" onclick="manageShops()">⚙ Edit shops</button></div>
     <form class="row" onsubmit="event.preventDefault();quickAdd()"><input id="si" placeholder="Add an item…" autocomplete="off" list="dlItems"><button class="btn primary nf" type="submit">＋ Add</button></form>
-    <p class="hint">Type the item and tap Add to set its shop, quantity, category, tag and price. Tap any item on the list (or ✎) to change them.</p>
+    <button class="btn block mt" onclick="recurringModal()">🔁 Recurring <small class="muted">${recurList().length}</small></button>
+    <p class="hint">Type the item and tap Add to set its shop, quantity, category, tag and price. Tap any item on the list (or ✎) to change them. <b>🔁 Recurring</b> adds your weekly items (mark them in History).</p>
     <datalist id="dlItems">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="seg mt" id="shopShowSeg"></div>
     <input type="search" class="mt" placeholder="Search item, shop, category, tag, price…" value="${esc(ui.shopQ || '')}" oninput="ui.shopQ=this.value;renderShopItems()">
@@ -1635,6 +1638,7 @@ function viewHistory() {
   if (mode === 'prices') { $('#shopBody').innerHTML = head + viewPriceChanges(); return; }
   const q = (ui.histQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   let list = S.history.filter(h => q.every(w => (shopHay(h) + ' ' + h.date + ' ' + fmtDate(h.date)).toLowerCase().includes(w)));
+  if (ui.histRec) list = list.filter(h => isRec(h.text));
   const times = {}; S.history.forEach(h => { const k = h.text.toLowerCase(); times[k] = (times[k] || 0) + 1; });
   if (ui.histUnique !== false) { const seen = new Map(); list.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(h => { const k = h.text.toLowerCase(); if (!seen.has(k)) seen.set(k, h); }); list = [...seen.values()]; }
   const key = ui.histSort || 'date-desc';
@@ -1643,19 +1647,127 @@ function viewHistory() {
   for (const i of list) {
     const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
     const n = times[i.text.toLowerCase()];
+    const rc = recOf(i.text);
     h += `<label class="shop-item" style="margin:0;font-weight:400;font-size:1rem;color:var(--ink)"><input type="checkbox" ${histSel.has(i.id) ? 'checked' : ''} onchange="histSel[this.checked?'add':'delete']('${i.id}');histCount()">
-      <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div></div>
-      <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div></label>`;
+      <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div>${rc ? `<div class="small" style="color:var(--accent,#2e7d5b);font-weight:700">🔁 Recurring · ${esc(rc.shop || 'No shop')}</div>` : ''}</div>
+      <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div>
+      <button class="nf rec-btn${rc ? ' on' : ''}" onclick="event.preventDefault();event.stopPropagation();toggleRec('${i.id}')" aria-label="${rc ? 'Stop recurring' : 'Mark as recurring'}" title="${rc ? 'Recurring – tap to stop' : 'Mark as recurring (weekly)'}">🔁</button>
+      <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="event.preventDefault();event.stopPropagation();histEdit('${i.id}')" aria-label="Edit">✎</button></label>`;
   }
   $('#shopBody').innerHTML = head + `
     <input type="search" placeholder="Search item, shop, category, tag, date, price…" value="${esc(ui.histQ || '')}" oninput="ui.histQ=this.value;clearTimeout(window._ht);window._ht=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
     <div class="row mt"><select onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS, key)}</select>
-      <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button></div>
+      <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button>
+      <button class="chip nf ${ui.histRec ? 'on' : ''}" onclick="ui.histRec=!ui.histRec;saveUi();viewHistory()">🔁 Recurring <small>${recurList().length}</small></button></div>
+    <p class="hint" style="margin:6px 0 0">Tap 🔁 on an item to mark it as recurring (bought every week) – the <b>🔁 Recurring</b> button on the shopping list adds them all. Tap ✎ to edit a purchase.</p>
     <div class="row mt"><button class="btn sm" onclick="document.querySelectorAll('#histList input').forEach(c=>{c.checked=true;c.onchange()})">Select all</button><button class="btn sm" onclick="histSel.clear();viewHistory()">Select none</button></div>
     <div class="card mt" id="histList" style="padding:2px 10px">${h || `<div class="empty">${S.history.length ? 'Nothing matches.' : 'Items appear here after you check out a shop.'}</div>`}</div>
     <button class="btn primary block" id="histGo" onclick="histToList()"></button>
     ${S.history.length ? `<button class="btn block mt" onclick="exportHistory()">⬇️ Export history (.csv)</button>` : ''}`;
   histCount();
+}
+/* --- recurring items (marked in History, added by the 🔁 Recurring button) --- */
+const REC_DEF_SHOP = 'Aldi';
+const recKey = t => String(t || '').trim().toLowerCase();
+const recOf = t => S.settings.recurring[recKey(t)] || null;
+const isRec = t => !!recOf(t);
+const recDefShop = () => S.settings.shops.includes(REC_DEF_SHOP) ? REC_DEF_SHOP : (S.settings.shops.find(x => /aldi/i.test(x)) || REC_DEF_SHOP);
+const lastBuy = t => S.history.filter(h => recKey(h.text) === recKey(t)).sort((a, b) => a.date.localeCompare(b.date)).pop();
+function recurList() {
+  return Object.entries(S.settings.recurring).map(([k, r]) => {
+    const h = lastBuy(r.text || k) || {};
+    return { key: k, text: h.text || r.text || k, shop: r.shop || '', qty: h.qty || r.qty || 1, price: h.price ?? '', unitP: h.price === undefined || h.price === '' ? '' : unitOf(h),
+      category: h.category || r.category || guessCat(r.text || k), tag: h.tag || '', comment: h.comment || '' };
+  }).sort((a, b) => a.text.localeCompare(b.text));
+}
+function setRec(text, on, shop, extra) {
+  const k = recKey(text); if (!k) return;
+  if (on) S.settings.recurring[k] = Object.assign({ added: nowIso() }, S.settings.recurring[k] || {}, { text: text.trim(), shop: shop ?? (S.settings.recurring[k] || {}).shop ?? recDefShop() }, extra || {});
+  else delete S.settings.recurring[k];
+}
+function toggleRec(id) {
+  const h = S.history.find(x => x.id === id); if (!h) return;
+  const on = !isRec(h.text);
+  setRec(h.text, on, undefined, on ? { qty: h.qty, category: h.category } : null); save(); viewHistory();
+  toast(on ? `🔁 ${h.text} is now recurring (${recOf(h.text).shop})` : `${h.text} is no longer recurring`);
+}
+function recurringModal() {
+  const L = recurList();
+  if (!L.length) { openModal(`<h3>🔁 Recurring items</h3><p>You haven't marked any items as recurring yet.</p><p class="muted">Go to <b>History → Items bought</b> and tap 🔁 next to the things you buy every week.</p>
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Close</button><button class="btn primary" onclick="closeModal();ui.shopTab='history';ui.histMode='items';saveUi();viewShop()">Go to History</button></div>`); return; }
+  const def = recDefShop(), mixed = L.some(r => r.shop !== def);
+  openModal(`<h3>🔁 Recurring items <small class="muted">${L.length}</small></h3>
+    <label for="rc_shop">Shop</label><select id="rc_shop">${mixed ? `<option value="*">Each item's own recurring shop</option>` : ''}${opts(['', ...uniq([def, ...S.settings.shops])].map(x => [x, x || '— No shop —']), mixed ? '*' : def)}</select>
+    <p class="hint">Aldi is the usual shop for recurring items – pick another here if you're shopping somewhere else this week.</p>
+    <div class="card" style="padding:2px 10px;max-height:40vh;overflow:auto">${L.map(r => `<label class="shop-item" style="margin:0;font-weight:400;font-size:.95rem;color:var(--ink)"><input type="checkbox" class="rc-it" data-k="${esc(r.key)}" checked>
+      <div class="t"><div>${+r.qty !== 1 ? `<b>${esc(fmtQ(+r.qty))} ×</b> ` : ''}${esc(r.text)}</div><div class="muted small">${esc([r.category, r.shop].filter(Boolean).join(' · '))}</div></div>
+      <div class="nf small" style="font-weight:700">${r.price === '' ? '' : money(r.price)}</div></label>`).join('')}</div>
+    <p class="hint">Untick anything you don't need this week. Items already on the list aren't added twice.</p>
+    <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="rcGo">🛒 Add to shopping list</button></div>`);
+  $('#rcGo').onclick = () => {
+    const sh = $('#rc_shop').value, keep = new Set([...document.querySelectorAll('.rc-it')].filter(c => c.checked).map(c => c.dataset.k));
+    const items = L.filter(r => keep.has(r.key)).map(r => Object.assign({}, r, { shop: sh === '*' ? r.shop : sh }));
+    if (!items.length) { toast('Nothing ticked'); return; }
+    closeModal(); addFromHistory(items);
+  };
+}
+
+/* --- edit a History purchase (also updates its shop in the Journal) --- */
+function histEdit(id) {
+  const h = S.history.find(x => x.id === id); if (!h) return;
+  const rc = recOf(h.text);
+  openModal(`<h3>Edit purchase</h3>
+    <label for="he_text">Item *</label><input id="he_text" value="${esc(h.text)}">
+    <label for="he_comment">Comments</label><textarea id="he_comment" style="min-height:50px">${esc(h.comment || '')}</textarea>
+    <div class="grid2">
+      <div><label for="he_date">Date bought</label><input id="he_date" type="date" value="${esc(h.date)}"></div>
+      <div><label for="he_qty">Quantity</label><input id="he_qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(h.qty)}" oninput="heLine()"></div>
+      <div><label for="he_price">Unit price (£)</label><input id="he_price" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmtUnit(unitOf(h)))}" placeholder="e.g. 1.29" oninput="heLine()"></div>
+      <div><label for="he_shop">Shop</label>${shopSelect('he_shop', h.shop)}</div>
+      <div><label for="he_cat">Category</label><select id="he_cat">${opts(uniq([...cats(), h.category].filter(Boolean)), h.category || 'Other')}</select></div>
+      <div><label for="he_tag">Tag</label><input id="he_tag" list="dlTagsH" value="${esc(h.tag || '')}"><datalist id="dlTagsH">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+    </div>
+    <div class="muted small" id="he_line" style="text-align:right;margin-top:4px"></div>
+    <div class="card mt" style="padding:8px 10px">
+      <label style="display:flex;gap:10px;align-items:center;font-size:1rem;color:var(--ink);margin:0"><input type="checkbox" id="he_rec" ${rc ? 'checked' : ''} style="width:22px;height:22px" onchange="$('#he_rsbox').style.display=this.checked?'':'none'"> 🔁 Recurring (bought every week)</label>
+      <div id="he_rsbox" style="display:${rc ? '' : 'none'}"><label for="he_rshop">Shop for recurring</label>${shopSelect('he_rshop', rc ? rc.shop : recDefShop())}</div>
+    </div>
+    ${h.journalId ? `<p class="hint">Item, quantity, price, category, tag and comments are updated in the Journal shop too. Date and shop change here only.</p>` : ''}
+    <div class="grid2 mt"><button class="btn danger" onclick="histDelete('${id}')">🗑 Delete</button><button class="btn primary" onclick="histSave('${id}')">💾 Save</button></div>`);
+  heLine();
+}
+function heLine() {
+  const x = $('#he_price').value.trim(), u = x === '' ? '' : calcEval(x), q = $('#he_qty').value === '' ? 1 : +$('#he_qty').value;
+  $('#he_line').innerHTML = x === '' ? 'No price' : u === null ? '<span style="color:var(--danger)">Check the price</span>' : `${q !== 1 ? `${esc(fmtQ(q))} × ${money(u)} = ` : ''}<b>Line ${money(Math.round(u * q * 100) / 100)}</b>`;
+}
+function journalResync(jid) {
+  const j = S.journal.find(x => x.id === jid); if (!j) return;
+  if (!j.items.length) { S.journal = S.journal.filter(x => x.id !== jid); return; }
+  const by = {}; j.items.forEach(i => by[i.category || 'Other'] = Math.round(((by[i.category || 'Other'] || 0) + lineCost(i)) * 100) / 100);
+  j.byCategory = by; j.total = Math.round(j.items.reduce((t, i) => t + lineCost(i), 0) * 100) / 100; j.count = j.items.length;
+}
+function histSave(id) {
+  const h = S.history.find(x => x.id === id); if (!h) return;
+  const text = $('#he_text').value.trim(); if (!text) { toast('Please enter the item'); return; }
+  const ux = $('#he_price').value.trim(), uv = ux === '' ? '' : calcEval(ux);
+  if (uv === null || (uv !== '' && uv < 0)) { toast('Check the unit price'); return; }
+  const qv = $('#he_qty').value === '' ? 1 : +$('#he_qty').value;
+  const oldText = h.text, wasRec = recOf(oldText);
+  const v = { text, comment: $('#he_comment').value.trim(), qty: qv, unitP: uv, price: uv === '' ? '' : Math.round(uv * qv * 100) / 100,
+    category: $('#he_cat').value, tag: $('#he_tag').value.trim() };
+  Object.assign(h, v, { date: $('#he_date').value || h.date, shop: $('#he_shop').value.trim() });
+  if (h.journalId) { const j = S.journal.find(x => x.id === h.journalId), ji = j && j.items.find(x => x.id === id); if (ji) { Object.assign(ji, v); journalResync(j.id); } }
+  // recurring: follows a rename, and the tick box / recurring shop in this form
+  if (wasRec && recKey(oldText) !== recKey(text)) setRec(oldText, false);
+  if ($('#he_rec').checked) setRec(text, true, $('#he_rshop').value.trim(), { qty: qv, category: v.category }); else setRec(text, false);
+  save(); closeModal(); viewHistory(); toast('Saved');
+}
+function histDelete(id) {
+  const h = S.history.find(x => x.id === id); if (!h) return;
+  if (!confirm(`Delete this purchase of ${h.text}${h.journalId ? ' (it is removed from its Journal shop too)' : ''}?`)) return;
+  S.history = S.history.filter(x => x.id !== id); histSel.delete(id);
+  if (h.journalId) { const j = S.journal.find(x => x.id === h.journalId); if (j) { j.items = j.items.filter(x => x.id !== id); journalResync(j.id); } }
+  save(); closeModal(); viewHistory(); toast('Deleted');
 }
 function histCount() { const b = $('#histGo'); if (!b) return; const n = histSel.size; b.disabled = !n; b.textContent = n ? `🛒 Add ${n} selected to a shopping list` : 'Tick items to add them to a shopping list'; }
 function histToList() { const items = S.history.filter(h => histSel.has(h.id)); if (items.length) addFromHistory(items); }
@@ -1663,7 +1775,7 @@ function addFromHistory(items) {
   const doAdd = fresh => {
     if (fresh) S.shopping = S.shopping.filter(i => i.unavail);
     let n = 0; items.forEach(h => { if (S.shopping.some(i => !i.done && !i.unavail && i.text.toLowerCase() === h.text.toLowerCase())) return;
-      S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price, unitP: h.price === '' ? '' : unitOf(h), shop: h.shop, category: h.category, tag: h.tag })); n++; });
+      S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price ?? '', unitP: h.price === '' || h.price == null ? '' : unitOf(h), shop: h.shop, category: h.category, tag: h.tag })); n++; });
     save(); histSel.clear(); closeModal(); ui.shopTab = 'list'; ui.shopFilter = 'All'; saveUi(); viewShop(); toast(`Added ${n} item${n === 1 ? '' : 's'} to the list`);
   };
   const onList = S.shopping.filter(i => !i.unavail).length;
@@ -1924,6 +2036,7 @@ function restoreData(j) {
     inc.shopping.forEach(i => { if (!S.shopping.some(x => x.id === i.id)) S.shopping.push(i); });
     inc.journal.forEach(j => { if (!S.journal.some(x => x.id === j.id)) S.journal.push(j); });
     inc.history.forEach(h => { if (!S.history.some(x => x.id === h.id)) S.history.push(h); });
+    Object.entries(inc.settings.recurring || {}).forEach(([k, r]) => { if (!S.settings.recurring[k]) S.settings.recurring[k] = r; });
     inc.inventory.forEach(i => { if (S.invArchive.some(x => x.id === i.id)) return; const ex = S.inventory.find(x => x.id === i.id); if (!ex) S.inventory.push(i); else if ((i.updated || 0) > (ex.updated || 0)) Object.assign(ex, i); });
     inc.invArchive.forEach(i => { if (!S.invArchive.some(x => x.id === i.id) && !S.inventory.some(x => x.id === i.id)) S.invArchive.push(i); });
     save(); closeModal(); toast(`Merged: ${add} new, ${upd} updated`); go('recipes'); render();

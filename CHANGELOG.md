@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19.1
+- History → Items bought: ✎ on each purchase opens an edit form – item, comments, date, quantity, unit price, shop, category, tag – with Delete. Item, quantity, price, category, tag and comments are kept in step with the Journal shop (its totals are recalculated)
+- Recurring items: tap 🔁 on an item in History to mark it as bought every week (shown as "🔁 Recurring · Aldi"); a 🔁 Recurring chip filters History to just those items. The edit form also has the Recurring tick box and the shop to use for it
+- Shopping list: new 🔁 Recurring button – lists every recurring item (latest quantity, price and category from History), all ticked, with the shop set to Aldi by default (change it for this shop, or keep each item's own shop); then start a new list or add to the current one. Items already on the list aren't added twice
+- Recurring items are included in backups and merged on restore
+
 ## 2026-12-17.3
 - Unit pricing: the item form asks for the unit price; the line price is quantity × unit price (shown under the line price on the list, e.g. "2 × £0.99"). Existing items keep their line price, shown as a unit price. "÷ quantity" turns a known line total (e.g. a weighed item) into a unit price
 - Keypad: tapping the unit price opens the app's own keypad instead of the phone keyboard – digits, . + − × ÷ ( ) % ⌫ C – with the result and line total shown as you type
