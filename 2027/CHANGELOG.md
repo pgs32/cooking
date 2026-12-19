@@ -1,5 +1,12 @@
 # 2027 – changelog
 
+## 2026-12-19.2
+- Books tab: choosing Audiobook (wish list or read list) shows a Listening time box in hh:mm; shown on each audiobook, total listening time under the Audiobooks count, and in both CSV exports
+
+## 2026-12-19.1
+- Books tab: new Library return date on both the wish list and the read list – blank by default, with a date picker and Clear button
+- Borrowed titles show a badge: green while there's time, amber when 5 days or fewer are left (and on the day), red with the number of days once overdue; included in both CSV exports
+
 ## 2026-12-18.2
 - New Goals tab: goal, whose (Simon, Helen or both), category, priority, status (not started, on track, behind, done, dropped), target date, optional measure (so far / target / unit) or a checklist of steps, why it matters and notes
 - Progress bars, overdue target dates highlighted, filter by person and status, sort by category, priority, date or progress; included in backup/restore and its own CSV export

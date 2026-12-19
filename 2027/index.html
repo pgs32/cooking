@@ -100,6 +100,8 @@ th{color:var(--acc2)}
 .empty{text-align:center;padding:30px 10px;color:var(--muted)}
 .hint{font-size:.78rem;color:var(--muted);margin-top:4px}
 .over{color:var(--hi)}
+.lib{display:inline-block;font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:10px;color:#fff;white-space:nowrap}.lib.ok{background:var(--money)}.lib.soon{background:var(--med)}.lib.late{background:var(--hi)}
+.libpick{display:flex;gap:8px;align-items:center}.libpick input{flex:1;min-width:0}.libpick button{flex:none;width:auto;padding:8px 12px}
 .wchart{position:relative}
 .wchart canvas{width:100%;height:250px;display:block;touch-action:pan-y}
 .wtip{min-height:1.3em;font-size:.82rem;text-align:center;color:var(--ink);margin-top:4px}
@@ -137,7 +139,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-18.2';
+const VERSION = '2026-12-19.2';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -703,6 +705,30 @@ function exportGoals() {
 }
 
 /* ================= BOOKS ================= */
+// Library return date: green, amber when 5 days or fewer left, red when overdue
+function libDays(d) { if (!d) return null; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((parseDay(d) - t) / 86400000); }
+function libBadge(d) {
+  const n = libDays(d); if (n === null) return '';
+  const cls = n < 0 ? 'late' : n <= 5 ? 'soon' : 'ok';
+  const txt = n < 0 ? `Overdue ${-n} day${n === -1 ? '' : 's'}` : n === 0 ? 'Due back today' : n === 1 ? 'Due back tomorrow' : `Due back ${fmtD(d)} · ${n} days`;
+  return `<span class="lib ${cls}" title="Library return date ${fmtD(d)}">🏛 ${txt}</span>`;
+}
+function libField(v) {
+  return `<label for="lib_d">Library return date <span class="muted small">(leave blank if not borrowed)</span></label>
+    <div class="libpick"><input id="lib_d" type="date" value="${esc(v || '')}"><button type="button" class="btn small" onclick="$('#lib_d').value=''">✕ Clear</button></div>`;
+}
+const libVal = () => { const e = $('#lib_d'); return e ? e.value : ''; };
+// Audiobook listening time, stored as minutes, entered as hh:mm
+const hhmm = m => m ? Math.floor(m / 60) + ':' + pad(m % 60) : '';
+const hm = m => { if (!m) return ''; const h = Math.floor(m / 60), r = m % 60; return (h ? h + 'h' : '') + (h && r ? ' ' : '') + (r || !h ? r + 'm' : ''); };
+function parseHm(t) { t = (t || '').trim(); if (!t) return ''; const x = t.match(/^(\d{1,3})(?:[:.](\d{1,2}))?$/); if (!x || +(x[2] || 0) > 59) return null; return +x[1] * 60 + +(x[2] || 0); }
+function listenField(v, fmt, sel) {
+  return `<div id="lt_box" style="display:${fmt === 'Audiobook' ? '' : 'none'}"><label for="lt_v">Listening time <span class="muted small">(hh:mm)</span></label>
+    <input id="lt_v" type="text" inputmode="numeric" placeholder="e.g. 12:35" value="${esc(hhmm(v))}" oninput="this.value=this.value.replace(/[^0-9:]/g,'')"></div>`;
+}
+const listenToggle = sel => `onchange="$('#lt_box').style.display=this.value==='Audiobook'?'':'none'"`;
+// returns minutes, '' when blank / not an audiobook, or null when badly typed
+function listenVal(fmt) { if (fmt !== 'Audiobook') return ''; const e = $('#lt_v'); const m = parseHm(e ? e.value : ''); if (m === null) { toast('Listening time should be hh:mm, e.g. 12:35'); } return m; }
 const FORMATS = { Book: '📖', eBook: '📱', Audiobook: '🎧' };
 const monthKey = k => YEAR + '-' + pad(k + 1);
 const monthName = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: y === YEAR ? undefined : 'numeric' }); };
@@ -711,6 +737,7 @@ function viewBooks() {
   setHeader('Books ' + YEAR, { actions: [['＋ Add', 'bookModal()']] });
   ui.bkFmt = ui.bkFmt || 'All'; ui.bkSort = ui.bkSort || 'month';
   const nB = S.books.filter(b => b.format === 'Book' || b.format === 'eBook').length, nA = S.books.filter(b => b.format === 'Audiobook').length;
+  const totL = S.books.reduce((t, b) => t + (b.format === 'Audiobook' ? +b.listen || 0 : 0), 0);
   const rated = S.books.filter(b => b.rating), avg = rated.length ? rated.reduce((t, b) => t + b.rating, 0) / rated.length : 0;
   main.innerHTML = `
     ${wishCard()}
@@ -718,7 +745,7 @@ function viewBooks() {
     <div class="stat">
       <div class="card"><b>${S.books.length}</b><span>📚 In total</span></div>
       <div class="card"><b>${nB}</b><span>📖 Books &amp; eBooks</span></div>
-      <div class="card"><b>${nA}</b><span>🎧 Audiobooks</span></div>
+      <div class="card"><b>${nA}</b><span>🎧 Audiobooks${totL ? '<br>' + hm(totL) : ''}</span></div>
     </div>
     ${rated.length ? `<p class="muted small center" style="margin-top:-4px">Average rating <span class="stars">${starStr(Math.round(avg))}</span> ${avg.toFixed(1)}</p>` : ''}
     <div class="seg">${['All', 'Book', 'eBook', 'Audiobook'].map(f => `<button class="${ui.bkFmt === f ? 'on' : ''}" onclick="ui.bkFmt='${f}';saveUi();viewBooks()">${f === 'All' ? 'All' : FORMATS[f] + ' ' + f + 's'}</button>`).join('')}</div>
@@ -739,7 +766,8 @@ function listBooks() {
     if (byMonth && b.month !== grp) { if (grp !== null) h += '</div>'; const n = list.filter(x => x.month === b.month).length; h += `<div class="group-h" style="font-weight:700;color:var(--acc2);margin:14px 2px 6px">${esc(monthName(b.month))} <span class="muted small">${n}</span></div><div class="card" style="padding:2px 10px">`; grp = b.month; }
     h += `<div class="bk" onclick="bookModal('${b.id}')"><span class="ic">${FORMATS[b.format] || '📖'}</span><div style="min-width:0;flex:1">
       <div><b>${esc(b.title)}</b>${b.author ? ` <span class="muted small">– ${esc(b.author)}</span>` : ''}</div>
-      <div class="small">${b.rating ? `<span class="stars">${starStr(b.rating)}</span> ` : ''}<span class="muted">${esc(b.format)}${byMonth ? '' : ' · ' + esc(monthName(b.month))}</span></div>
+      <div class="small">${b.rating ? `<span class="stars">${starStr(b.rating)}</span> ` : ''}<span class="muted">${esc(b.format)}${b.format === 'Audiobook' && b.listen ? ' · 🕒 ' + hm(b.listen) : ''}${byMonth ? '' : ' · ' + esc(monthName(b.month))}</span></div>
+      ${b.library ? `<div class="small" style="margin-top:3px">${libBadge(b.library)}</div>` : ''}
       ${b.review ? `<div class="rv">${esc(b.review)}</div>` : ''}</div></div>`;
   }
   if (byMonth && grp !== null) h += '</div>';
@@ -749,16 +777,18 @@ function listBooks() {
 let bkRating = 0, bkFromWish = null;
 function bookModal(id, pre) {
   const now = new Date(), defM = now.getFullYear() === YEAR ? isoDay(now).slice(0, 7) : monthKey(0);
-  const b = id ? S.books.find(x => x.id === id) : { month: ui.bkLastMonth || defM, format: ui.bkFmt === 'Audiobook' || ui.bkFmt === 'eBook' ? ui.bkFmt : 'Book', title: '', author: '', rating: 0, review: '' };
-  if (!b) return; const fromWish = !id && pre ? pre : null; if (fromWish) Object.assign(b, { title: fromWish.title, author: fromWish.author, format: fromWish.format }); bkRating = b.rating || 0;
+  const b = id ? S.books.find(x => x.id === id) : { month: ui.bkLastMonth || defM, format: ui.bkFmt === 'Audiobook' || ui.bkFmt === 'eBook' ? ui.bkFmt : 'Book', title: '', author: '', rating: 0, review: '', library: '', listen: '' };
+  if (!b) return; const fromWish = !id && pre ? pre : null; if (fromWish) Object.assign(b, { title: fromWish.title, author: fromWish.author, format: fromWish.format, library: fromWish.library || '', listen: fromWish.listen || '' }); bkRating = b.rating || 0;
   const months = MONTHS.map((m, k) => [monthKey(k), new Date(YEAR, k, 1).toLocaleDateString('en-GB', { month: 'long' })]);
   if (!months.some(m => m[0] === b.month)) months.unshift([b.month, monthName(b.month)]);
   bkFromWish = fromWish ? fromWish.id : null;
   openModal(`<h3>${id ? 'Edit' : fromWish ? 'Finished – add to read list' : 'Add'} book</h3>
     <div class="grid2"><div><label for="bk_m">Month</label><select id="bk_m">${opts(months, b.month)}</select></div>
-      <div><label for="bk_f">Format</label><select id="bk_f">${opts(Object.keys(FORMATS).map(f => [f, FORMATS[f] + ' ' + f]), b.format)}</select></div></div>
+      <div><label for="bk_f">Format</label><select id="bk_f" ${listenToggle()}>${opts(Object.keys(FORMATS).map(f => [f, FORMATS[f] + ' ' + f]), b.format)}</select></div></div>
+    ${listenField(b.listen, b.format)}
     <label for="bk_t">Title *</label><input id="bk_t" value="${esc(b.title)}">
     <label for="bk_a">Author</label><input id="bk_a" value="${esc(b.author || '')}">
+    ${libField(b.library)}
     <label>Rating</label><div class="starpick" id="bkStars"></div>
     <label for="bk_r">Review</label><textarea id="bk_r" style="min-height:140px" placeholder="What did you think?">${esc(b.review || '')}</textarea>
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delBook('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}
@@ -769,14 +799,15 @@ function bookModal(id, pre) {
 function drawStars() { $('#bkStars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" onclick="bkRating=bkRating===${n}?0:${n};drawStars()" aria-label="${n} stars">${n <= bkRating ? '★' : '☆'}</button>`).join(''); }
 function saveBook(id) {
   const title = $('#bk_t').value.trim(); if (!title) { toast('Please enter the title'); return; }
-  const v = { month: $('#bk_m').value, format: $('#bk_f').value, title, author: $('#bk_a').value.trim(), rating: bkRating, review: $('#bk_r').value.trim(), updated: nowIso() };
+  const listen = listenVal($('#bk_f').value); if (listen === null) return;
+  const v = { month: $('#bk_m').value, format: $('#bk_f').value, title, listen, author: $('#bk_a').value.trim(), rating: bkRating, review: $('#bk_r').value.trim(), library: libVal(), updated: nowIso() };
   if (id) Object.assign(S.books.find(x => x.id === id), v); else { const nb = Object.assign({ id: uid(), added: nowIso() }, v); if (bkFromWish) { nb.fromWish = bkFromWish; S.wish = S.wish.filter(w => w.id !== bkFromWish); bkFromWish = null; } S.books.push(nb); }
   ui.bkLastMonth = v.month; saveUi(); save(); closeModal(); viewBooks(); toast(id ? 'Saved' : 'Added ' + title);
 }
 function delBook(id) { const b = S.books.find(x => x.id === id); if (!confirm(`Delete "${b.title}"?`)) return; S.books = S.books.filter(x => x.id !== id); save(); closeModal(); viewBooks(); }
 function exportBooks() {
-  const rows = [['Month', 'Format', 'Title', 'Author', 'Rating (out of 5)', 'Review']];
-  S.books.slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(b => rows.push([monthName(b.month), b.format, b.title, b.author, b.rating || '', b.review]));
+  const rows = [['Month', 'Format', 'Title', 'Author', 'Rating (out of 5)', 'Review', 'Library return date', 'Listening time (hh:mm)']];
+  S.books.slice().sort((a, b) => a.month.localeCompare(b.month)).forEach(b => rows.push([monthName(b.month), b.format, b.title, b.author, b.rating || '', b.review, b.library || '', b.format === 'Audiobook' ? hhmm(b.listen) : '']));
   download(YEAR + '-books-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 
@@ -791,19 +822,21 @@ function wishCard() {
     ${S.wish.length ? `<div class="seg mt">${['All', ...WISH_FMTS].map(f => `<button class="${ui.wsFmt === f ? 'on' : ''}" onclick="ui.wsFmt='${f}';saveUi();viewBooks()">${f === 'All' ? 'All' : FORMATS[f] + ' ' + f + 's'}</button>`).join('')}</div>` : ''}
     ${list.map(w => `<div class="bk" onclick="wishModal('${w.id}')"><span class="ic">${FORMATS[w.format] || '📖'}</span><div style="min-width:0;flex:1">
       <div class="row between"><div style="min-width:0"><b>${esc(w.title)}</b>${w.author ? ` <span class="muted small">– ${esc(w.author)}</span>` : ''}</div><b class="nf">${w.cost === '' || w.cost == null ? '<span class="muted">£ –</span>' : money2(w.cost)}</b></div>
-      <div class="small">${priBadge(w.priority)} <span class="muted">${esc(w.format)}</span></div></div></div>`).join('')
+      <div class="small">${priBadge(w.priority)} <span class="muted">${esc(w.format)}${w.format === 'Audiobook' && w.listen ? ' · 🕒 ' + hm(w.listen) : ''}</span>${w.library ? ' ' + libBadge(w.library) : ''}</div></div></div>`).join('')
       || `<div class="empty" style="padding:16px 10px">${S.wish.length ? 'Nothing in this format.' : 'Nothing on the wish list yet.'}</div>`}
     ${list.length ? `<div class="row between mt"><span class="muted small">${list.length} title${list.length === 1 ? '' : 's'}${list.some(w => w.cost === '' || w.cost == null) ? ' (some not priced)' : ''}</span><b>Total ${money2(tot) || '£0.00'}</b></div>` : ''}</div>`;
 }
 function wishModal(id) {
-  const w = id ? S.wish.find(x => x.id === id) : { title: '', author: '', priority: 2, cost: '', format: WISH_FMTS.includes(ui.wsFmt) ? ui.wsFmt : 'Book' };
+  const w = id ? S.wish.find(x => x.id === id) : { title: '', author: '', priority: 2, cost: '', format: WISH_FMTS.includes(ui.wsFmt) ? ui.wsFmt : 'Book', library: '', listen: '' };
   if (!w) return;
   openModal(`<h3>${id ? 'Edit' : 'Add to'} wish list</h3>
     <label for="ws_t">Title *</label><input id="ws_t" value="${esc(w.title)}">
     <label for="ws_a">Author</label><input id="ws_a" value="${esc(w.author || '')}">
     <div class="grid2"><div><label for="ws_p">Priority</label><select id="ws_p">${opts([[1, 'High'], [2, 'Medium'], [3, 'Low']], w.priority)}</select></div>
       <div><label for="ws_c">Cost (£)</label><input id="ws_c" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(w.cost ?? '')}"></div></div>
-    <label for="ws_f">Format</label><select id="ws_f">${opts(WISH_FMTS.map(f => [f, FORMATS[f] + ' ' + f]), w.format)}</select>
+    <label for="ws_f">Format</label><select id="ws_f" ${listenToggle()}>${opts(WISH_FMTS.map(f => [f, FORMATS[f] + ' ' + f]), w.format)}</select>
+    ${listenField(w.listen, w.format)}
+    ${libField(w.library)}
     ${id ? `<button class="btn primary block mt" onclick="wishDone('${id}')">✅ Finished it – move to read list</button>` : ''}
     <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delWish('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}
       <button class="btn${id ? '' : ' primary'}" onclick="saveWish(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
@@ -811,8 +844,8 @@ function wishModal(id) {
 }
 function readWish() {
   const title = $('#ws_t').value.trim(); if (!title) { toast('Please enter the title'); return null; }
-  const c = $('#ws_c').value;
-  return { title, author: $('#ws_a').value.trim(), priority: +$('#ws_p').value || 2, cost: c === '' ? '' : Math.round(+c * 100) / 100, format: $('#ws_f').value, updated: nowIso() };
+  const c = $('#ws_c').value; const listen = listenVal($('#ws_f').value); if (listen === null) return null;
+  return { title, author: $('#ws_a').value.trim(), priority: +$('#ws_p').value || 2, cost: c === '' ? '' : Math.round(+c * 100) / 100, format: $('#ws_f').value, listen, library: libVal(), updated: nowIso() };
 }
 function saveWish(id) {
   const v = readWish(); if (!v) return;
@@ -826,8 +859,8 @@ function wishDone(id) {
 }
 function delWish(id) { const w = S.wish.find(x => x.id === id); if (!confirm(`Remove "${w.title}" from the wish list?`)) return; S.wish = S.wish.filter(x => x.id !== id); save(); closeModal(); viewBooks(); }
 function exportWish() {
-  const rows = [['Priority', 'Title', 'Author', 'Format', 'Cost (£)']];
-  S.wish.slice().sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title)).forEach(w => rows.push([PRI[w.priority], w.title, w.author, w.format, w.cost === '' ? '' : (+w.cost).toFixed(2)]));
+  const rows = [['Priority', 'Title', 'Author', 'Format', 'Cost (£)', 'Library return date', 'Listening time (hh:mm)']];
+  S.wish.slice().sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title)).forEach(w => rows.push([PRI[w.priority], w.title, w.author, w.format, w.cost === '' ? '' : (+w.cost).toFixed(2), w.library || '', w.format === 'Audiobook' ? hhmm(w.listen) : '']));
   download(YEAR + '-book-wish-list-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
 }
 
