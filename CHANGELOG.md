@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21.1
+- Shopping → 🍷 Wine: a wine list with date, shop, red / white (also rosé, sparkling), wine, vineyard, type, country, year, wine of the week price and normal price, plus notes; shows the saving when bought as wine of the week
+- 🕘 From history: pick any wine you've bought and checked out – date, shop and price per bottle are filled in, with type, colour and country guessed from the name (and vineyard/type/country/year copied from the last time you listed the same wine). ⇄ swaps the price into the wine of the week box
+- History → Items bought: 🍷 button on wine purchases adds them to the wine list (lit up once added; tap again to edit)
+- Search, red/white filter, sort (date, name, colour, country, vineyard, type, year, price, biggest saving, shop), CSV export; wine list is included in backups and merged on restore
+
 ## 2026-12-19.1
 - History → Items bought: ✎ on each purchase opens an edit form – item, comments, date, quantity, unit price, shop, category, tag – with Delete. Item, quantity, price, category, tag and comments are kept in step with the Journal shop (its totals are recalculated)
 - Recurring items: tap 🔁 on an item in History to mark it as bought every week (shown as "🔁 Recurring · Aldi"); a 🔁 Recurring chip filters History to just those items. The edit form also has the Recurring tick box and the shop to use for it

@@ -11,6 +11,7 @@ A phone-friendly, installable (PWA) kitchen app – no server, no accounts, no e
 - **Tags, search & sort** – filter by one or more tags or favourites; search everything or just name / tags / ingredients / origin / comments; sort by date added, name, recently updated, recently/most cooked, rating, quickest, tag or origin
 - **Recipe tools** – scale servings (quantities adjust), tick off ingredients and steps, keep screen on while cooking, mark as cooked, share, duplicate
 - **Shopping** – list with shop, item, category, tag, quantity, price and in-basket ticks; running basket total; optional use-by date when a perishable goes in the basket (passed to the inventory at checkout); checkout to a spending journal (by category) and purchase history; re-use history items in a new list; recipe items tagged with the recipe; search and sort on every field
+- **Wine list** – Shopping → 🍷 Wine: date, shop, red/white, vineyard, type, country, year, wine of the week and normal price; add wines straight from purchase history
 - **Weekly menu planner** – Breakfast / Lunch / Dinner (configurable), add recipes or free text, week navigation, copy last week, share the week
 - **Conversions** – weight, volume (UK/US/metric), oven temperature °C / fan / °F / gas mark with table, cups → grams for common ingredients, handy reference tables
 - **Inventory** – fridge, freezer, dry store and wine rack with quantity, price, date bought and use-by / drink-by warnings; used-up items go to the shopping list

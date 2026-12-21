@@ -161,7 +161,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-19.1';
+const VERSION = '2026-12-21.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -208,7 +208,7 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 
 /* ---------- data ---------- */
 function blank() {
-  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], invArchive: [], journal: [], history: [],
+  return { version: 1, recipes: [], plan: {}, shopping: [], inventory: [], invArchive: [], journal: [], history: [], wines: [],
     settings: { priceMode: 'line', listsV: 5, layouts: { Aldi: ALDI_LAYOUT.slice() }, shops: DEF_SHOPS.slice(), slots: ['Breakfast', 'Lunch', 'Dinner'], weekStart: 1, proxy: '', locations: ['Fridge', 'Freezer', 'Dry store', 'Wine rack'], recurring: {} },
     meta: { created: nowIso(), lastBackup: null } };
 }
@@ -229,6 +229,7 @@ function normalise(d) {
   d.shopping = Array.isArray(d.shopping) ? d.shopping.map(fixShop) : [];
   d.journal = Array.isArray(d.journal) ? d.journal : [];
   d.history = Array.isArray(d.history) ? d.history : [];
+  d.wines = Array.isArray(d.wines) ? d.wines : [];
   if (!d.settings.recurring || typeof d.settings.recurring !== 'object') d.settings.recurring = {};
   if (noShops) d.settings.shops = uniq([...DEF_SHOPS, ...d.shopping.map(i => i.shop).filter(Boolean)]);
   if (upd2) { // Dec 2026: Zubr shop, extra categories, "Drinks" renamed "Drink"
@@ -1142,15 +1143,16 @@ function aisleIdx(i) {
 const groupOf = (i, key) => key === 'category' || key === 'aisle' ? i.category || 'Other' : key === 'shop' ? i.shop || 'No shop set' : key === 'tag' ? i.tag || 'Untagged' : null;
 function viewShop() {
   ui.shopTab = ui.shopTab || 'list';
-  setHeader('Shopping', { actions: ui.shopTab === 'list' ? [['＋ Add', 'shopEdit()'], ['📤', 'shareShop()']] : [] });
+  setHeader('Shopping', { actions: ui.shopTab === 'list' ? [['＋ Add', 'shopEdit()'], ['📤', 'shareShop()']] : ui.shopTab === 'wine' ? [['＋ Add', 'wineEdit()']] : [] });
   const t = ui.shopTab, nUn = S.shopping.filter(i => i.unavail).length;
   main.innerHTML = `<div class="seg" style="display:grid;grid-template-columns:1fr 1fr;gap:3px">
       <button class="${t === 'list' ? 'on' : ''}" onclick="ui.shopTab='list';saveUi();viewShop()">🛒 List <small class="muted">${S.shopping.length - nUn}</small></button>
       <button class="${t === 'unavail' ? 'on' : ''}" onclick="ui.shopTab='unavail';saveUi();viewShop()">🚫 Unavailable <small class="muted">${nUn}</small></button>
       <button class="${t === 'journal' ? 'on' : ''}" onclick="ui.shopTab='journal';saveUi();viewShop()">📒 Journal <small class="muted">${S.journal.length}</small></button>
-      <button class="${t === 'history' ? 'on' : ''}" onclick="ui.shopTab='history';saveUi();viewShop()">🕘 History</button></div><div id="shopBody"></div>`;
+      <button class="${t === 'history' ? 'on' : ''}" onclick="ui.shopTab='history';saveUi();viewShop()">🕘 History</button>
+      <button class="${t === 'wine' ? 'on' : ''}" style="grid-column:1/-1" onclick="ui.shopTab='wine';saveUi();viewShop()">🍷 Wine <small class="muted">${S.wines.length}</small></button></div><div id="shopBody"></div>`;
   document.body.classList.toggle('has-cart', t === 'list');
-  ({ list: shopList, unavail: viewUnavail, journal: viewJournal, history: viewHistory }[t] || shopList)();
+  ({ list: shopList, unavail: viewUnavail, journal: viewJournal, history: viewHistory, wine: viewWine }[t] || shopList)();
 }
 function shopList() {
   const f = ui.shopFilter || 'All';
@@ -1651,6 +1653,7 @@ function viewHistory() {
     h += `<label class="shop-item" style="margin:0;font-weight:400;font-size:1rem;color:var(--ink)"><input type="checkbox" ${histSel.has(i.id) ? 'checked' : ''} onchange="histSel[this.checked?'add':'delete']('${i.id}');histCount()">
       <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div>${rc ? `<div class="small" style="color:var(--accent,#2e7d5b);font-weight:700">🔁 Recurring · ${esc(rc.shop || 'No shop')}</div>` : ''}</div>
       <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div>
+      ${isWineBuy(i) ? `<button class="nf rec-btn${wineFor(i.id) ? ' on' : ''}" onclick="event.preventDefault();event.stopPropagation();wineFromHist('${i.id}')" aria-label="Add to wine list" title="${wineFor(i.id) ? 'In your wine list – tap to edit' : 'Add to wine list'}">🍷</button>` : ''}
       <button class="nf rec-btn${rc ? ' on' : ''}" onclick="event.preventDefault();event.stopPropagation();toggleRec('${i.id}')" aria-label="${rc ? 'Stop recurring' : 'Mark as recurring'}" title="${rc ? 'Recurring – tap to stop' : 'Mark as recurring (weekly)'}">🔁</button>
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="event.preventDefault();event.stopPropagation();histEdit('${i.id}')" aria-label="Edit">✎</button></label>`;
   }
@@ -1659,7 +1662,7 @@ function viewHistory() {
     <div class="row mt"><select onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS, key)}</select>
       <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button>
       <button class="chip nf ${ui.histRec ? 'on' : ''}" onclick="ui.histRec=!ui.histRec;saveUi();viewHistory()">🔁 Recurring <small>${recurList().length}</small></button></div>
-    <p class="hint" style="margin:6px 0 0">Tap 🔁 on an item to mark it as recurring (bought every week) – the <b>🔁 Recurring</b> button on the shopping list adds them all. Tap ✎ to edit a purchase.</p>
+    <p class="hint" style="margin:6px 0 0">Tap 🍷 on a wine to add it to your Wine list. Tap 🔁 on an item to mark it as recurring (bought every week) – the <b>🔁 Recurring</b> button on the shopping list adds them all. Tap ✎ to edit a purchase.</p>
     <div class="row mt"><button class="btn sm" onclick="document.querySelectorAll('#histList input').forEach(c=>{c.checked=true;c.onchange()})">Select all</button><button class="btn sm" onclick="histSel.clear();viewHistory()">Select none</button></div>
     <div class="card mt" id="histList" style="padding:2px 10px">${h || `<div class="empty">${S.history.length ? 'Nothing matches.' : 'Items appear here after you check out a shop.'}</div>`}</div>
     <button class="btn primary block" id="histGo" onclick="histToList()"></button>
@@ -1710,6 +1713,150 @@ function recurringModal() {
     if (!items.length) { toast('Nothing ticked'); return; }
     closeModal(); addFromHistory(items);
   };
+}
+
+/* ================= WINE LIST (Shopping → 🍷 Wine) ================= */
+const WINE_COLOURS = ['Red', 'White', 'Rosé', 'Sparkling'];
+const WINE_DOT = { Red: '🔴', White: '⚪', 'Rosé': '🌸', Sparkling: '🥂' };
+const WINE_TYPES = ['Albariño', 'Beaujolais', 'Cabernet Sauvignon', 'Cava', 'Champagne', 'Chardonnay', 'Chenin Blanc', 'Chianti', 'Claret', 'Côtes du Rhône', 'Gavi', 'Gewürztraminer', 'Grenache',
+  'Malbec', 'Merlot', 'Montepulciano', 'Picpoul', 'Pinot Grigio', 'Pinot Noir', 'Primitivo', 'Prosecco', 'Riesling', 'Rioja', 'Sauvignon Blanc', 'Shiraz', 'Soave', 'Tempranillo', 'Valpolicella', 'Viognier', 'Zinfandel'];
+const WINE_COUNTRIES = ['Argentina', 'Australia', 'Chile', 'England', 'France', 'Germany', 'Hungary', 'Italy', 'New Zealand', 'Portugal', 'South Africa', 'Spain', 'USA'];
+const WINE_GUESS = [ // [pattern, type, colour, country]
+  [/sauvignon blanc|\bsauv(ignon)? blanc/, 'Sauvignon Blanc', 'White'], [/chardonnay/, 'Chardonnay', 'White'], [/pinot gri(gio|s)/, 'Pinot Grigio', 'White'],
+  [/pinot noir/, 'Pinot Noir', 'Red'], [/cabernet|\bcab sauv/, 'Cabernet Sauvignon', 'Red'], [/merlot/, 'Merlot', 'Red'], [/shiraz|syrah/, 'Shiraz', 'Red'],
+  [/malbec/, 'Malbec', 'Red'], [/rioja/, 'Rioja', 'Red', 'Spain'], [/tempranillo/, 'Tempranillo', 'Red', 'Spain'], [/prosecco/, 'Prosecco', 'Sparkling', 'Italy'],
+  [/champagne/, 'Champagne', 'Sparkling', 'France'], [/\bcava\b/, 'Cava', 'Sparkling', 'Spain'], [/riesling/, 'Riesling', 'White'], [/chenin/, 'Chenin Blanc', 'White'],
+  [/viognier/, 'Viognier', 'White'], [/gr[eé]nache|garnacha/, 'Grenache', 'Red'], [/zinfandel/, 'Zinfandel', 'Red', 'USA'], [/primitivo/, 'Primitivo', 'Red', 'Italy'],
+  [/montepulciano/, 'Montepulciano', 'Red', 'Italy'], [/chianti/, 'Chianti', 'Red', 'Italy'], [/albari[nñ]o/, 'Albariño', 'White', 'Spain'], [/picpoul/, 'Picpoul', 'White', 'France'],
+  [/\bgavi\b/, 'Gavi', 'White', 'Italy'], [/soave/, 'Soave', 'White', 'Italy'], [/valpolicella/, 'Valpolicella', 'Red', 'Italy'], [/c[oô]tes du rh[oô]ne/, 'Côtes du Rhône', 'Red', 'France'],
+  [/claret|bordeaux/, 'Claret', 'Red', 'France'], [/beaujolais/, 'Beaujolais', 'Red', 'France'], [/gew[uü]rz/, 'Gewürztraminer', 'White'], [/ros[eé]\b/, '', 'Rosé']];
+const COUNTRY_GUESS = [[/new zealand|\bnz\b|marlborough/, 'New Zealand'], [/australia/, 'Australia'], [/chile/, 'Chile'], [/argentin/, 'Argentina'], [/south africa/, 'South Africa'],
+  [/french|france/, 'France'], [/italian|italy/, 'Italy'], [/spanish|spain/, 'Spain'], [/portug/, 'Portugal'], [/german/, 'Germany'], [/english|england/, 'England'], [/californ|\busa\b|american/, 'USA']];
+const WINE_RE = /\b(wine|rioja|merlot|prosecco|champagne|cava|claret|shiraz|syrah|malbec|sauvignon|chardonnay|pinot|ros[eé]|riesling|tempranillo|chianti|primitivo|zinfandel|grenache|viognier|chenin|albari[nñ]o|picpoul|gavi|soave|valpolicella|beaujolais|montepulciano|bordeaux|cabernet)\b/i;
+const isWineBuy = h => h.category === 'Wine' || (WINE_RE.test(h.text || '') && !/vinegar|gums|sauce|gravy/i.test(h.text || ''));
+const wineFor = histId => S.wines.find(w => w.histId === histId);
+function guessWine(text) {
+  const l = String(text || '').toLowerCase(), g = { type: '', colour: '', country: '' };
+  for (const [re, t, c, co] of WINE_GUESS) if (re.test(l)) { g.type = t; g.colour = c; g.country = co || ''; break; }
+  if (/\bred\b/.test(l)) g.colour = 'Red'; else if (/\bwhite\b/.test(l)) g.colour = g.colour === 'Sparkling' ? g.colour : 'White';
+  for (const [re, co] of COUNTRY_GUESS) if (re.test(l)) { g.country = co; break; }
+  const y = l.match(/\b(19[5-9]\d|20[0-4]\d)\b/); g.year = y ? y[1] : '';
+  return g;
+}
+const wineName = t => String(t || '').toLowerCase().replace(/\b(\d+(\.\d+)?\s?(cl|ml|l|ltr))\b/g, '').replace(/\b\w/g, c => c.toUpperCase()).replace(/\s+/g, ' ').trim();
+const wineSaving = w => w.wowPrice !== '' && w.normalPrice !== '' && w.wowPrice != null && w.normalPrice != null ? Math.round((+w.normalPrice - +w.wowPrice) * 100) / 100 : null;
+const WINE_SORTS = [['date-desc', 'Newest bought'], ['date-asc', 'Oldest bought'], ['name', 'Wine A–Z'], ['colour', 'Red / white'], ['country', 'Country'], ['vineyard', 'Vineyard'],
+  ['type', 'Type'], ['year-desc', 'Year – newest'], ['year-asc', 'Year – oldest'], ['price', 'Normal price – lowest'], ['saving', 'Biggest saving'], ['shop', 'Shop']];
+const wineHay = w => [w.name, w.vineyard, w.type, w.country, w.colour, w.year, w.shop, w.notes, w.date, w.date && fmtDate(w.date), money(w.wowPrice), money(w.normalPrice)].join(' ').toLowerCase();
+function viewWine() {
+  const q = (ui.wineQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean), col = ui.wineCol || 'All';
+  let list = S.wines.filter(w => (col === 'All' || w.colour === col) && q.every(x => wineHay(w).includes(x)));
+  const key = ui.wineSort || 'date-desc', s = (a, b) => String(a || '').localeCompare(String(b || ''), 'en-GB', { sensitivity: 'base' });
+  const num = v => v === '' || v == null ? Infinity : +v;
+  list.sort({ 'date-desc': (a, b) => s(b.date, a.date), 'date-asc': (a, b) => s(a.date, b.date), name: (a, b) => s(a.name, b.name), colour: (a, b) => s(a.colour, b.colour) || s(a.name, b.name),
+    country: (a, b) => s(a.country, b.country) || s(a.name, b.name), vineyard: (a, b) => s(a.vineyard, b.vineyard) || s(a.name, b.name), type: (a, b) => s(a.type, b.type) || s(a.name, b.name),
+    'year-desc': (a, b) => (+b.year || 0) - (+a.year || 0), 'year-asc': (a, b) => num(a.year) - num(b.year), price: (a, b) => num(a.normalPrice) - num(b.normalPrice),
+    saving: (a, b) => (wineSaving(b) ?? -1e9) - (wineSaving(a) ?? -1e9), shop: (a, b) => s(a.shop, b.shop) || s(b.date, a.date) }[key] || ((a, b) => s(b.date, a.date)));
+  const grpKey = { colour: 'colour', country: 'country', vineyard: 'vineyard', type: 'type', shop: 'shop' }[key];
+  const saved = S.wines.reduce((t, w) => t + (wineSaving(w) > 0 ? wineSaving(w) : 0), 0);
+  const cnt = c => S.wines.filter(w => w.colour === c).length;
+  const chip = (v, label, n) => `<button class="chip ${col === v ? 'on' : ''}" onclick="ui.wineCol='${v}';saveUi();viewWine()">${label}${n != null ? ` <small>${n}</small>` : ''}</button>`;
+  let h = '', grp = null;
+  for (const w of list) {
+    if (grpKey) { const g = w[grpKey] || '—'; if (g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; } }
+    const sv = wineSaving(w);
+    h += `<div class="shop-item" style="margin:0;cursor:pointer;align-items:flex-start" onclick="wineEdit('${w.id}')">
+      <div class="nf" style="font-size:1.3rem;line-height:1.2">${WINE_DOT[w.colour] || '🍷'}</div>
+      <div class="t"><div style="font-weight:700">${esc(w.name || w.type || 'Wine')}</div>
+        <div class="small">${esc([w.vineyard, w.type && w.type !== w.name ? w.type : '', w.country, w.year].filter(Boolean).join(' · '))}</div>
+        <div class="muted small">${esc([w.colour, w.date && parseDay(w.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), w.shop].filter(Boolean).join(' · '))}</div>
+        ${w.notes ? `<div class="muted small">💬 ${esc(w.notes)}</div>` : ''}</div>
+      <div class="nf" style="text-align:right">${w.wowPrice !== '' && w.wowPrice != null ? `<div style="font-weight:700;color:var(--accent,#2e7d5b)">${money(w.wowPrice)}</div><div class="muted small">Wine of the week</div>` : ''}
+        ${w.normalPrice !== '' && w.normalPrice != null ? `<div style="${w.wowPrice !== '' && w.wowPrice != null ? 'text-decoration:line-through;' : 'font-weight:700'}">${money(w.normalPrice)}</div>` : ''}
+        ${sv > 0 ? `<div class="small" style="color:var(--accent,#2e7d5b)">save ${money(sv)}</div>` : ''}</div></div>`;
+  }
+  const nHist = S.history.filter(x => isWineBuy(x) && !wineFor(x.id)).length;
+  $('#shopBody').innerHTML = `
+    <div class="card" style="padding:8px 12px"><div class="row" style="justify-content:space-between"><div><b>${S.wines.length}</b> wine${S.wines.length === 1 ? '' : 's'}</div>
+      <div class="small">${WINE_COLOURS.filter(cnt).map(c => `${WINE_DOT[c]} ${cnt(c)}`).join(' &nbsp; ')}</div></div>
+      ${saved > 0 ? `<div class="small muted">Saved ${money(saved)} buying wine of the week</div>` : ''}</div>
+    <div class="grid2 mt"><button class="btn primary" onclick="wineEdit()">＋ Add wine</button><button class="btn" onclick="wineHistPick()">🕘 From history <small class="muted">${nHist}</small></button></div>
+    <input class="mt" type="search" placeholder="Search name, vineyard, type, country, year, shop…" value="${esc(ui.wineQ || '')}" oninput="ui.wineQ=this.value;clearTimeout(window._wt);window._wt=setTimeout(()=>{viewWine();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
+    <div class="chips mt" style="display:flex;gap:6px;overflow-x:auto">${chip('All', 'All', S.wines.length)}${WINE_COLOURS.filter(cnt).map(c => chip(c, WINE_DOT[c] + ' ' + c, cnt(c))).join('')}</div>
+    <div class="row mt"><select onchange="ui.wineSort=this.value;saveUi();viewWine()">${opts(WINE_SORTS, key)}</select></div>
+    <div class="card mt" style="padding:2px 10px">${h || `<div class="empty">${S.wines.length ? 'Nothing matches.' : 'No wines yet.<br><span class="small">Tap <b>＋ Add wine</b>, or <b>🕘 From history</b> to pick a wine you\'ve already bought and checked out.</span>'}</div>`}</div>
+    ${S.wines.length ? `<button class="btn block mt" onclick="exportWines()">⬇️ Export wine list (.csv)</button>` : ''}`;
+}
+function wineHistPick() {
+  const L = S.history.filter(isWineBuy).sort((a, b) => b.date.localeCompare(a.date));
+  if (!L.length) { openModal(`<h3>🕘 Wine from history</h3><p>No wine in your purchase history yet.</p><p class="muted">Wine appears here once you've checked out a shop with wine in the basket (category <b>Wine</b>, or a name like Sauvignon Blanc, Rioja, Merlot…).</p><button class="btn block mt" onclick="closeModal()">Close</button>`); return; }
+  openModal(`<h3>🕘 Wine from history</h3><p class="hint">Tap a purchase to add it to your wine list – date, shop and price are filled in for you.</p>
+    <div class="card" style="padding:2px 10px;max-height:55vh;overflow:auto">${L.map(h => { const w = wineFor(h.id); return `<div class="shop-item" style="margin:0;cursor:pointer" onclick="closeModal();wineFromHist('${h.id}')">
+      <div class="t"><div>${+h.qty !== 1 ? `<b>${esc(fmtQ(+h.qty))} ×</b> ` : ''}${esc(h.text)}</div><div class="muted small">${esc([parseDay(h.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), h.shop].filter(Boolean).join(' · '))}</div>
+      ${w ? `<div class="small" style="color:var(--accent,#2e7d5b);font-weight:700">✓ In wine list</div>` : ''}</div>
+      <div class="nf" style="font-weight:700">${h.price === '' ? '' : money(unitOf(h))}</div></div>`; }).join('')}</div>
+    <button class="btn block mt" onclick="closeModal()">Close</button>`);
+}
+function wineFromHist(hid) {
+  const h = S.history.find(x => x.id === hid); if (!h) return;
+  const ex = wineFor(hid); if (ex) { toast('Already in your wine list'); wineEdit(ex.id); return; }
+  const g = guessWine(h.text), name = wineName(h.text);
+  const prev = S.wines.filter(w => recKey(w.name) === recKey(name)).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || {};
+  wineEdit(null, { histId: hid, name, date: h.date, shop: h.shop || '', colour: prev.colour || g.colour, type: prev.type || g.type, country: prev.country || g.country,
+    vineyard: prev.vineyard || '', year: prev.year || g.year, normalPrice: h.price === '' ? '' : unitOf(h), wowPrice: '', notes: h.comment || '' });
+}
+function wineEdit(id, pre) {
+  const w = id ? S.wines.find(x => x.id === id) : Object.assign({ name: '', date: isoDay(new Date()), shop: '', colour: '', vineyard: '', type: '', country: '', year: '', wowPrice: '', normalPrice: '', notes: '' }, pre || {});
+  if (!w) return;
+  const pv = v => v === '' || v == null ? '' : (+v).toFixed(2), h = w.histId && S.history.find(x => x.id === w.histId);
+  openModal(`<h3>${id ? 'Edit wine' : '🍷 Add wine'}</h3>
+    ${h ? `<p class="hint">From History: ${esc(h.text)} · ${esc(fmtDate(h.date))}${h.shop ? ' · ' + esc(h.shop) : ''}${h.price === '' ? '' : ' · paid ' + money(unitOf(h)) + ' a bottle'}.${id ? '' : ' If that was the wine of the week price, tap ⇄.'}</p>` : ''}
+    <label for="wn_name">Wine</label><input id="wn_name" value="${esc(w.name)}" placeholder="e.g. Sauvignon Blanc">
+    <div class="grid2">
+      <div><label for="wn_date">Date</label><input id="wn_date" type="date" value="${esc(w.date || '')}"></div>
+      <div><label for="wn_shop">Shop</label>${shopSelect('wn_shop', w.shop)}</div>
+    </div>
+    <label>Red / white</label><div class="seg" id="wn_col" style="margin-bottom:0">${WINE_COLOURS.map(c => `<button type="button" class="${w.colour === c ? 'on' : ''}" data-c="${c}" onclick="document.querySelectorAll('#wn_col button').forEach(b=>b.classList.toggle('on',b===this&&!b.classList.contains('on')))">${WINE_DOT[c]} ${c}</button>`).join('')}</div>
+    <label for="wn_vin">Vineyard</label><input id="wn_vin" value="${esc(w.vineyard)}" placeholder="Producer / estate">
+    <div class="grid2">
+      <div><label for="wn_type">Type</label><input id="wn_type" list="dlWType" value="${esc(w.type)}" placeholder="Grape / style"><datalist id="dlWType">${uniq([...WINE_TYPES, ...S.wines.map(x => x.type)].filter(Boolean)).sort().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+      <div><label for="wn_country">Country</label><input id="wn_country" list="dlWCo" value="${esc(w.country)}"><datalist id="dlWCo">${uniq([...WINE_COUNTRIES, ...S.wines.map(x => x.country)].filter(Boolean)).sort().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+      <div><label for="wn_year">Year</label><input id="wn_year" type="number" inputmode="numeric" min="1900" max="2100" value="${esc(w.year)}" placeholder="Vintage"></div>
+      <div></div>
+      <div><label for="wn_wow">Wine of the week £</label><input id="wn_wow" type="text" inputmode="decimal" autocomplete="off" value="${esc(pv(w.wowPrice))}" placeholder="offer price" oninput="wnSave()"></div>
+      <div><label for="wn_norm">Normal price £</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="wn_norm" type="text" inputmode="decimal" autocomplete="off" value="${esc(pv(w.normalPrice))}" oninput="wnSave()"><button type="button" class="btn sm nf" title="Swap prices" onclick="const a=$('#wn_wow'),b=$('#wn_norm');[a.value,b.value]=[b.value,a.value];wnSave()">⇄</button></div></div>
+    </div>
+    <div class="muted small" id="wn_sv" style="text-align:right;margin-top:4px"></div>
+    <label for="wn_notes">Notes</label><textarea id="wn_notes" style="min-height:50px" placeholder="Tasting notes, what it went with…">${esc(w.notes || '')}</textarea>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="wineDelete('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}<button class="btn primary" id="wnGo">💾 Save</button></div>`);
+  wnSave();
+  $('#wnGo').onclick = () => {
+    const pp = v => { v = v.trim().replace(/^£/, ''); if (v === '') return ''; const n = calcEval(v); return n === null || isNaN(n) ? null : Math.round(n * 100) / 100; };
+    const wow = pp($('#wn_wow').value), norm = pp($('#wn_norm').value);
+    if (wow === null || norm === null) { toast('Check the prices'); return; }
+    const on = document.querySelector('#wn_col button.on');
+    const d = { name: $('#wn_name').value.trim(), date: $('#wn_date').value, shop: $('#wn_shop').value, colour: on ? on.dataset.c : '', vineyard: $('#wn_vin').value.trim(),
+      type: $('#wn_type').value.trim(), country: $('#wn_country').value.trim(), year: $('#wn_year').value.trim(), wowPrice: wow, normalPrice: norm, notes: $('#wn_notes').value.trim(), updated: nowIso() };
+    if (!d.name && !d.type && !d.vineyard) { toast('Give the wine a name, type or vineyard'); return; }
+    if (id) Object.assign(w, d); else S.wines.push(Object.assign({ id: uid(), added: nowIso(), histId: w.histId || '' }, d));
+    save(); closeModal(); toast(id ? 'Wine updated' : '🍷 Added to wine list');
+    if (ui.shopTab === 'history') viewHistory(); else { ui.shopTab = 'wine'; saveUi(); viewShop(); }
+  };
+}
+function wnSave() {
+  const a = $('#wn_wow').value.trim(), b = $('#wn_norm').value.trim(); if (!a || !b) { $('#wn_sv').textContent = ''; return; }
+  const x = calcEval(a.replace(/^£/, '')), y = calcEval(b.replace(/^£/, ''));
+  $('#wn_sv').innerHTML = x === null || y === null ? '' : y > x ? `Saving <b>${money(y - x)}</b> (${Math.round((y - x) / y * 100)}%) on wine of the week` : y < x ? 'Wine of the week price is higher than normal' : '';
+}
+function wineDelete(id) {
+  if (!confirm('Delete this wine from your wine list? (Your purchase history is not changed.)')) return;
+  S.wines = S.wines.filter(w => w.id !== id); save(); closeModal(); toast('Wine deleted'); viewShop();
+}
+function exportWines() {
+  const rows = [['Date', 'Shop', 'Red/white', 'Wine', 'Vineyard', 'Type', 'Country', 'Year', 'Wine of the week price (£)', 'Normal price (£)', 'Saving (£)', 'Notes']];
+  const f = v => v === '' || v == null ? '' : (+v).toFixed(2);
+  S.wines.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach(w => rows.push([w.date, w.shop, w.colour, w.name, w.vineyard, w.type, w.country, w.year, f(w.wowPrice), f(w.normalPrice), wineSaving(w) == null ? '' : f(wineSaving(w)), w.notes]));
+  download('cooking-wine-list-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
 }
 
 /* --- edit a History purchase (also updates its shop in the Journal) --- */
@@ -2036,6 +2183,7 @@ function restoreData(j) {
     inc.shopping.forEach(i => { if (!S.shopping.some(x => x.id === i.id)) S.shopping.push(i); });
     inc.journal.forEach(j => { if (!S.journal.some(x => x.id === j.id)) S.journal.push(j); });
     inc.history.forEach(h => { if (!S.history.some(x => x.id === h.id)) S.history.push(h); });
+    inc.wines.forEach(w => { const ex = S.wines.find(x => x.id === w.id); if (!ex) S.wines.push(w); else if ((w.updated || '') > (ex.updated || '')) Object.assign(ex, w); });
     Object.entries(inc.settings.recurring || {}).forEach(([k, r]) => { if (!S.settings.recurring[k]) S.settings.recurring[k] = r; });
     inc.inventory.forEach(i => { if (S.invArchive.some(x => x.id === i.id)) return; const ex = S.inventory.find(x => x.id === i.id); if (!ex) S.inventory.push(i); else if ((i.updated || 0) > (ex.updated || 0)) Object.assign(ex, i); });
     inc.invArchive.forEach(i => { if (!S.invArchive.some(x => x.id === i.id) && !S.inventory.some(x => x.id === i.id)) S.invArchive.push(i); });
