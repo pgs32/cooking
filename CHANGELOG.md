@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-28.2
+- History → Items bought: new 📊 Spend by category and 🏪 Spend by shop buttons – each shows a bar graph and a pie chart with £ and % for this month, 3 months, 12 months or all purchases; tap a bar or slice to pick it out. The pie shows the seven biggest, with the rest grouped together
+
 ## 2026-12-28.1
 - Shop timer: starts when the first item goes in the basket and stops when checkout is completed; shown in the basket bar and on the checkout screen, where the minutes can be changed (0 = leave it out). Over 6 hours is treated as a forgotten checkout and not recorded
 - Journal: each shop shows items bought, total time and time per item, with a bar graph for each across the last 12 / 26 / 52 shops (tap a bar for the details); new sorts Longest time and Slowest per item; times are in the CSV export

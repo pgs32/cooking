@@ -161,7 +161,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-28.1';
+const VERSION = '2026-12-28.2';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -1771,6 +1771,7 @@ function viewHistory() {
       <button class="nf" style="background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px" onclick="event.preventDefault();event.stopPropagation();histEdit('${i.id}')" aria-label="Edit">✎</button></label>`;
   }
   $('#shopBody').innerHTML = head + `
+    <div class="grid2 mb"><button class="btn" onclick="spendModal('category')">📊 Spend by category</button><button class="btn" onclick="spendModal('shop')">🏪 Spend by shop</button></div>
     <input type="search" placeholder="Search item, shop, category, tag, date, price…" value="${esc(ui.histQ || '')}" oninput="ui.histQ=this.value;clearTimeout(window._ht);window._ht=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
     <div class="seg mt" style="margin-bottom:0"><button class="${key === 'category' ? 'on' : ''}" onclick="ui.histSort='category';saveUi();viewHistory()">🗂 By category</button><button class="${key === 'count' ? 'on' : ''}" onclick="ui.histSort='count';saveUi();viewHistory()">🔢 By frequency</button></div>
     <div class="grid2 mt"><select aria-label="Sort" onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS.map(([v, l]) => [v, 'Sort: ' + l]), key)}</select>
@@ -1785,6 +1786,58 @@ function viewHistory() {
     ${S.history.length ? `<button class="btn block mt" onclick="exportHistory()">⬇️ Export history (.csv)</button>` : ''}`;
   histCount();
 }
+/* --- spend by category / shop: bar graph and pie chart from History --- */
+const PIE_COLS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7'], PIE_REST = '#a89a86';
+const SPEND_PERIODS = [['month', 'This month'], ['3m', '3 months'], ['12m', '12 months'], ['all', 'All']];
+let spBy = 'category', spSel = null;
+function spendFrom(p) {
+  const n = new Date(), back = m => { const last = new Date(n.getFullYear(), n.getMonth() - m + 1, 0).getDate(); return isoDay(new Date(n.getFullYear(), n.getMonth() - m, Math.min(n.getDate(), last))); };
+  return p === 'month' ? isoDay(n).slice(0, 8) + '01' : p === '3m' ? back(3) : p === '12m' ? back(12) : '';
+}
+function spendTotals(by, from) {
+  const t = {}; S.history.forEach(h => { const v = lineCost(h); if (v > 0 && h.date >= from) { const k = (by === 'shop' ? h.shop || 'No shop' : h.category || 'Other'); t[k] = (t[k] || 0) + v; } });
+  return Object.entries(t).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+function spendModal(by) { spBy = by; spSel = null; openModal('<div id="spBox"></div>'); spendDraw(); }
+function spendDraw() {
+  const p = ui.spPeriod || 'all', L = spendTotals(spBy, spendFrom(p)), tot = L.reduce((t, x) => t + x[1], 0), N = PIE_COLS.length;
+  // the biggest seven get a colour, and keep the same one whichever period is showing; the rest share one grey slice
+  const top = L.slice(0, N).map(x => x[0]), fixed = spendTotals(spBy, '').slice(0, N).map(x => x[0]), col = {};
+  top.forEach(k => { const i = fixed.indexOf(k); if (i >= 0) col[k] = PIE_COLS[i]; });
+  const free = PIE_COLS.filter(c => !Object.values(col).includes(c)); top.forEach(k => { if (!col[k]) col[k] = free.shift(); });
+  const rest = L.slice(N), REST = '\u0000rest', pct = v => { const x = v / tot * 100; return x < 1 ? '<1%' : Math.round(x) + '%'; };
+  const slices = L.slice(0, N).map(([k, v]) => ({ k, name: k, v, c: col[k] }));
+  if (rest.length === 1) slices.push({ k: rest[0][0], name: rest[0][0], v: rest[0][1], c: PIE_REST });
+  else if (rest.length) slices.push({ k: REST, name: `${rest.length} others`, v: rest.reduce((t, x) => t + x[1], 0), c: PIE_REST });
+  const sliceOf = k => col[k] || rest.length === 1 ? k : REST;
+  if (spSel !== null && !L.some(x => x[0] === spSel) && !slices.some(x => x.k === spSel)) spSel = null;
+  const keys = L.map(x => x[0]), mx = L.length ? L[0][1] : 1;
+  const barOn = k => spSel === null || spSel === k || (spSel === REST && sliceOf(k) === REST), pieOn = k => spSel === null || sliceOf(spSel) === k || spSel === k;
+  let a = -Math.PI / 2;
+  const pt = (x, rad) => (100 + rad * Math.cos(x)).toFixed(2) + ' ' + (100 + rad * Math.sin(x)).toFixed(2);
+  const pie = slices.map((x, i) => {
+    const b = a + x.v / tot * 2 * Math.PI, mid = (a + b) / 2, big = b - a > Math.PI ? 1 : 0, share = x.v / tot;
+    const at = `fill="${x.c}" stroke="#fffaf0" stroke-width="2" opacity="${pieOn(x.k) ? 1 : .35}" style="cursor:pointer" onclick="spPick(${i},1)"`, tip = `<title>${esc(x.name)}: ${m2(x.v)} (${pct(x.v)})</title>`;
+    const sh = slices.length === 1 ? `<circle cx="100" cy="100" r="96" ${at}>${tip}</circle>` : `<path d="M100 100L${pt(a, 96)}A96 96 0 ${big} 1 ${pt(b, 96)}Z" ${at}>${tip}</path>`;
+    const lx = pt(mid, slices.length === 1 ? 0 : 64).split(' '); a = b;
+    return [sh, share >= .07 ? `<text x="${lx[0]}" y="${lx[1]}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="${['#eda100', '#e87ba4', '#1baf7a', PIE_REST].includes(x.c) ? '#2a1c10' : '#fff'}" pointer-events="none">${pct(x.v)}</text>` : ''];
+  });
+  spKeys = { bar: keys, pie: slices.map(x => x.k) };
+  $('#spBox').innerHTML = `<div class="row between"><h3 style="margin:0">Spend by ${spBy}</h3><button class="btn sm nf" onclick="closeModal()">✕ Close</button></div>
+    <div class="seg mt" style="margin-bottom:6px">${[['category', '📊 Category'], ['shop', '🏪 Shop']].map(([v, l]) => `<button class="${spBy === v ? 'on' : ''}" onclick="spBy='${v}';spSel=null;spendDraw()">${l}</button>`).join('')}</div>
+    <div class="chips wrap mb">${SPEND_PERIODS.map(([v, l]) => `<button class="chip ${p === v ? 'on' : ''}" onclick="ui.spPeriod='${v}';saveUi();spendDraw()">${l}</button>`).join('')}</div>
+    ${!L.length ? `<div class="card empty">${S.history.length ? 'No priced purchases in this period.' : 'Spending appears here after you check out a shop.'}</div>` : `
+    <div class="card"><div class="row between"><h3 style="margin:0">Bar graph</h3><b class="nf">Total ${m2(tot)}</b></div>
+      <div id="spBars" class="mt">${L.map(([k, v], i) => `<div onclick="spPick(${i})" style="cursor:pointer;padding:5px 0;opacity:${barOn(k) ? 1 : .35}">
+        <div class="row between small"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><span class="nf"><b>${m2(v)}</b> <span class="muted" style="display:inline-block;min-width:34px;text-align:right">${pct(v)}</span></span></div>
+        <div style="height:12px;margin-top:2px;width:${v / mx * 100}%;min-width:2px;background:${col[k] || PIE_REST};border-radius:0 4px 4px 0"></div></div>`).join('')}</div></div>
+    <div class="card"><h3>Pie chart</h3>
+      <svg id="spPie" viewBox="0 0 200 200" role="img" aria-label="Pie chart of spend by ${spBy}" style="display:block;width:100%;max-width:260px;margin:0 auto">${pie.map(x => x[0]).join('')}${pie.map(x => x[1]).join('')}</svg>
+      <div style="margin-top:10px">${slices.map((x, i) => `<div class="row small" onclick="spPick(${i},1)" style="cursor:pointer;padding:4px 0;opacity:${pieOn(x.k) ? 1 : .35}"><span class="nf" style="width:14px;height:14px;border-radius:4px;background:${x.c}"></span><span style="min-width:0">${esc(x.name)}</span><span class="nf"><b>${m2(x.v)}</b> <span class="muted" style="display:inline-block;min-width:34px;text-align:right">${pct(x.v)}</span></span></div>`).join('')}</div></div>
+    <p class="hint">Tap a bar or slice to pick it out. Uses the item prices in History, so items without a price aren't counted, and totals can differ from the amount paid in the Journal.</p>`}`;
+}
+let spKeys = { bar: [], pie: [] };
+function spPick(i, isPie) { const k = spKeys[isPie ? 'pie' : 'bar'][i]; spSel = spSel === k ? null : k; spendDraw(); }
 /* --- recurring items (marked in History, added by the 🔁 Recurring button) --- */
 const REC_DEF_SHOP = 'Aldi';
 const recKey = t => String(t || '').trim().toLowerCase();
