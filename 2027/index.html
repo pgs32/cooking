@@ -135,11 +135,12 @@ th{color:var(--acc2)}
   <a href="#goals" data-tab="goals"><span>🎯</span>Goals</a>
   <a href="#books" data-tab="books"><span>📚</span>Books</a>
   <a href="#weight" data-tab="weight"><span>⚖️</span>Weight</a>
+  <a href="#alcohol" data-tab="alcohol"><span>🍺</span>Alcohol</a>
   <a href="#data" data-tab="data"><span>💾</span>Data</a>
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-19.2';
+const VERSION = '2026-12-28.1';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -192,7 +193,7 @@ function openModal(html) { closeModal(); const bg = document.createElement('div'
 function closeModal() { const m = $('#modal'); if (m) m.remove(); }
 
 /* ---------- data ---------- */
-function blank() { return { version: 1, items: [], books: [], wish: [], goals: [], weights: [], settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
+function blank() { return { version: 1, items: [], books: [], wish: [], goals: [], weights: [], drinks: [], settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
@@ -201,7 +202,7 @@ function fixItem(x) {
   i.priority = +i.priority || 2;
   return i;
 }
-function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.goals = (Array.isArray(d.goals) ? d.goals : []).map(fixGoal); d.weights = Array.isArray(d.weights) ? d.weights : []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.goals = (Array.isArray(d.goals) ? d.goals : []).map(fixGoal); d.weights = Array.isArray(d.weights) ? d.weights : []; d.drinks = Array.isArray(d.drinks) ? d.drinks.filter(x => x && /^\d{4}-\d\d-\d\d$/.test(x.date)) : []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
@@ -234,7 +235,7 @@ function render() {
   const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   closeModal();
-  ({ weight: viewWeight, goals: viewGoals, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  ({ alcohol: viewAlcohol, weight: viewWeight, goals: viewGoals, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
   if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
 }
 window.addEventListener('hashchange', render);
@@ -560,14 +561,14 @@ function viewData() {
     <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
-    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportGoals()">Goals (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button>
+    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportGoals()">Goals (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button><button class="btn" onclick="exportDrinks()">Alcohol (.csv)</button>
     <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
     <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
     <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
   <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
-  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.wish.length} on wish list · ${S.goals.length} goals · ${S.weights.length} weigh-ins · stored privately on this phone</p>`;
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.wish.length} on wish list · ${S.goals.length} goals · ${S.weights.length} weigh-ins · ${S.drinks.length} drinks entries · stored privately on this phone</p>`;
 }
 async function backup(share) {
   S.meta.lastBackup = nowIso(); save();
@@ -585,6 +586,7 @@ function restoreFile(file) {
     $('#rR').onclick = () => { if (!confirm('Replace ALL plans with the backup?')) return; const { app, appVersion, exported, ...d } = j; S = normalise(d); save(); closeModal(); toast('Restored'); go('overview'); render(); };
     $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
       nj.weights.forEach(x => { if (!S.weights.some(w => w.id === x.id)) { S.weights.push(x); a++; } });
+      nj.drinks.forEach(x => { const e = S.drinks.find(d => d.id === x.id); if (!e) { S.drinks.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.goals.forEach(x => { const e = S.goals.find(g => g.id === x.id); if (!e) { S.goals.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.wish.forEach(x => { if (S.books.some(b => b.fromWish === x.id)) return; const e = S.wish.find(w => w.id === x.id); if (!e) { S.wish.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go('overview'); render(); };
@@ -721,18 +723,38 @@ const libVal = () => { const e = $('#lib_d'); return e ? e.value : ''; };
 // Audiobook listening time, stored as minutes, entered as hh:mm
 const hhmm = m => m ? Math.floor(m / 60) + ':' + pad(m % 60) : '';
 const hm = m => { if (!m) return ''; const h = Math.floor(m / 60), r = m % 60; return (h ? h + 'h' : '') + (h && r ? ' ' : '') + (r || !h ? r + 'm' : ''); };
-function parseHm(t) { t = (t || '').trim(); if (!t) return ''; const x = t.match(/^(\d{1,3})(?:[:.](\d{1,2}))?$/); if (!x || +(x[2] || 0) > 59) return null; return +x[1] * 60 + +(x[2] || 0); }
-function listenField(v, fmt, sel) {
-  return `<div id="lt_box" style="display:${fmt === 'Audiobook' ? '' : 'none'}"><label for="lt_v">Listening time <span class="muted small">(hh:mm)</span></label>
-    <input id="lt_v" type="text" inputmode="numeric" placeholder="e.g. 12:35" value="${esc(hhmm(v))}" oninput="this.value=this.value.replace(/[^0-9:]/g,'')"></div>`;
+// two number boxes, because phone number pads have no ":" key
+function listenField(v, fmt) {
+  const box = (id, val, ph, label, extra) => `<input id="${id}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="${label}" placeholder="${ph}" value="${val}" style="text-align:center" ${extra}>`;
+  return `<div id="lt_box" style="display:${fmt === 'Audiobook' ? '' : 'none'}"><label for="lt_h">Listening time <span class="muted small">(hours : minutes)</span></label>
+    <div class="row" style="max-width:240px">${box('lt_h', v ? Math.floor(v / 60) : '', 'hh', 'Hours', `maxlength="3" oninput="const n=this.value.length;this.value=this.value.replace(/[^0-9]/g,'');if(n>this.value.length||this.value.length===2&&!$('#lt_m').value)$('#lt_m').focus()"`)}<b class="nf" style="font-size:1.3rem">:</b>${box('lt_m', v ? pad(v % 60) : '', 'mm', 'Minutes', `maxlength="2" oninput="this.value=this.value.replace(/[^0-9]/g,'')"`)}</div></div>`;
 }
 const listenToggle = sel => `onchange="$('#lt_box').style.display=this.value==='Audiobook'?'':'none'"`;
 // returns minutes, '' when blank / not an audiobook, or null when badly typed
-function listenVal(fmt) { if (fmt !== 'Audiobook') return ''; const e = $('#lt_v'); const m = parseHm(e ? e.value : ''); if (m === null) { toast('Listening time should be hh:mm, e.g. 12:35'); } return m; }
+function listenVal(fmt) {
+  if (fmt !== 'Audiobook' || !$('#lt_h')) return '';
+  const h = $('#lt_h').value.trim(), m = $('#lt_m').value.trim(); if (h === '' && m === '') return '';
+  if (+m > 59) { toast('Minutes should be 0 to 59'); $('#lt_m').focus(); return null; }
+  return (+h * 60 + +m) || '';
+}
 const FORMATS = { Book: '📖', eBook: '📱', Audiobook: '🎧' };
 const monthKey = k => YEAR + '-' + pad(k + 1);
 const monthName = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: y === YEAR ? undefined : 'numeric' }); };
 const starStr = n => n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '';
+// one book a month: a month's book is due by the end of that month
+const BOOK_TARGET = 12;
+function readingTarget() {
+  const now = new Date(), n = S.books.filter(b => (b.month || '').startsWith(YEAR + '-')).length;
+  const due = now.getFullYear() < YEAR ? 0 : now.getFullYear() > YEAR ? BOOK_TARGET : now.getMonth(), ok = n >= due, diff = n - due;
+  const col = ok ? 'var(--money)' : 'var(--hi)', bks = k => k + ' book' + (k === 1 ? '' : 's');
+  const msg = now.getFullYear() < YEAR ? `Starts 1 January ${YEAR}` : n >= BOOK_TARGET ? '🎉 Target reached' : !ok ? `⚠️ Behind target by ${bks(-diff)}`
+    : diff > 0 ? `✓ On target – ${diff === 1 && now.getFullYear() === YEAR ? MONTHS[now.getMonth()] + '\'s book is done' : bks(diff) + ' in hand'}` : `✓ On target – next one due by the end of ${MONTHS[now.getMonth()]}`;
+  return `<div class="card" id="bkTarget"><div class="row between"><h3 style="margin:0">One book a month</h3><b class="nf">${n} of ${BOOK_TARGET}</b></div>
+    <div role="img" aria-label="${n} of ${BOOK_TARGET} books read, ${due} due by now" style="position:relative;height:22px;margin-top:8px;border-radius:8px;background:${ok ? '#dfead6' : '#f6d8d2'}">
+      <div style="height:100%;width:${Math.min(100, n / BOOK_TARGET * 100)}%;background:${col};border-radius:8px"></div>
+      ${due > 0 && due < BOOK_TARGET ? `<div style="position:absolute;top:-3px;bottom:-3px;left:${due / BOOK_TARGET * 100}%;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px"></div>` : ''}</div>
+    <div class="row between small" style="margin-top:6px"><b style="color:${col}">${msg}</b>${due > 0 && due < BOOK_TARGET ? `<span class="muted small nf">▎${due} due by now</span>` : ''}</div></div>`;
+}
 function viewBooks() {
   setHeader('Books ' + YEAR, { actions: [['＋ Add', 'bookModal()']] });
   ui.bkFmt = ui.bkFmt || 'All'; ui.bkSort = ui.bkSort || 'month';
@@ -740,6 +762,7 @@ function viewBooks() {
   const totL = S.books.reduce((t, b) => t + (b.format === 'Audiobook' ? +b.listen || 0 : 0), 0);
   const rated = S.books.filter(b => b.rating), avg = rated.length ? rated.reduce((t, b) => t + b.rating, 0) / rated.length : 0;
   main.innerHTML = `
+    ${readingTarget()}
     ${wishCard()}
     <h3 style="margin:16px 2px 8px">✅ Read &amp; listened to</h3>
     <div class="stat">
@@ -1014,6 +1037,104 @@ function exportWeights() {
   wSorted().forEach(w => { const b = bmiOf(w.kg, w.who), lb = w.kg * KG_LB; rows.push([w.date, w.who, w.kg.toFixed(1), `${Math.floor(lb / 14)} st ${(lb % 14).toFixed(1)} lb`, S.settings.heights[w.who], b ? b.toFixed(1) : '']); });
   download('weight-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
+
+/* ================= ALCOHOL ================= */
+const AL_LIMIT = 14; // UK Chief Medical Officers' guideline: units a week, the same for men and women
+const DRINKS = { Beer: { icon: '🍺', units: 2.3, one: 'pint', many: 'pints' }, Wine: { icon: '🍷', units: 3, one: 'large glass', many: 'large glasses' } };
+const r1 = v => Math.round(v * 10) / 10, uStr = v => r1(v) + ' unit' + (r1(v) === 1 ? '' : 's');
+const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const weekOf = s => { const d = parseDay(s); return isoDay(plusDays(d, -((d.getDay() + 6) % 7))); }; // Monday
+const alSum = f => r1(S.drinks.filter(f).reduce((t, x) => t + num(x.units), 0));
+const alOver = t => t > AL_LIMIT, alCol = t => alOver(t) ? 'var(--hi)' : 'var(--money)';
+const wkLabel = k => { const a = parseDay(k), b = plusDays(a, 6), f = (d, m) => d.toLocaleDateString('en-GB', m ? { day: 'numeric', month: 'short' } : { day: 'numeric' }); return f(a, a.getMonth() !== b.getMonth()) + ' – ' + f(b, true); };
+// averages use finished weeks / months since the first entry (dry ones count as 0); the current one is only used if there is nothing else
+function alAverages() {
+  if (!S.drinks.length) return null;
+  const today = isoDay(new Date()), first = S.drinks.reduce((m, x) => x.date < m ? x.date : m, today), tw = weekOf(today), tm = today.slice(0, 7);
+  let weeks = 0; for (let d = parseDay(weekOf(first)); isoDay(d) < tw; d = plusDays(d, 7)) weeks++;
+  const months = (+tm.slice(0, 4) - +first.slice(0, 4)) * 12 + +tm.slice(5) - +first.slice(5, 7);
+  return { week: weeks ? r1(alSum(x => x.date < tw) / weeks) : alSum(x => x.date >= tw), weeks, month: months ? r1(alSum(x => x.date < tm) / months) : alSum(x => x.date.startsWith(tm)), months };
+}
+function viewAlcohol() {
+  setHeader('Alcohol', { actions: [['＋ Add', 'drinkModal()']] });
+  const today = isoDay(new Date()), tw = weekOf(today), wk = alSum(x => weekOf(x.date) === tw), mo = alSum(x => x.date.startsWith(today.slice(0, 7))), av = alAverages();
+  const cell = (label, v, sub, col) => `<div class="card" style="margin:0;padding:10px"><div class="muted small">${label}</div><div style="font-size:1.25rem;font-weight:700${col ? ';color:' + col : ''}">${v}</div><div class="muted small">${sub}</div></div>`;
+  const over = (n, one) => n ? `over ${n} full ${one}${n === 1 ? '' : 's'}` : `this ${one} so far`;
+  main.innerHTML = `
+    <div class="card"><h3>Safe drinking limit for a man</h3>
+      <div><b style="font-size:1.25rem">${AL_LIMIT} units a week</b></div>
+      <div class="small">Spread over 3 or more days, with several drink-free days. The limit is the same for women. It is a low-risk guideline: no amount is completely safe.</div>
+      <table class="mt"><tr><td>🍺 Pint of beer <span class="muted small">(average strength, 4%)</span></td><td class="num" style="white-space:nowrap"><b>${DRINKS.Beer.units} units</b></td></tr>
+        <tr><td>🍷 Large glass of wine <span class="muted small">(250 ml, 12%)</span></td><td class="num" style="white-space:nowrap"><b>${DRINKS.Wine.units} units</b></td></tr></table>
+      <p class="hint">${AL_LIMIT} units is about 6 pints, or 4 to 5 large glasses. Stronger drinks: ml × ABV % ÷ 1000 = units. Source: <a href="https://www.nhs.uk/live-well/alcohol-advice/calculating-alcohol-units/" target="_blank" rel="noopener">NHS</a>.</p></div>
+    <div class="grid2 mb">
+      ${cell('This week', uStr(wk), alOver(wk) ? `⚠️ ${r1(wk - AL_LIMIT)} over the limit` : wk === AL_LIMIT ? '✓ at the limit' : `✓ ${r1(AL_LIMIT - wk)} below the limit`, alCol(wk))}
+      ${cell('This month', uStr(mo), new Date().toLocaleDateString('en-GB', { month: 'long' }))}
+      ${cell('Weekly average', av ? uStr(av.week) : '–', av ? over(av.weeks, 'week') : 'No entries yet', av && alCol(av.week))}
+      ${cell('Monthly average', av ? uStr(av.month) : '–', av ? over(av.months, 'month') : 'No entries yet')}</div>
+    ${alChart()}
+    <div class="row between" style="margin:16px 2px 8px"><h3 style="margin:0">Journal</h3><button class="btn primary sm nf" onclick="drinkModal()">＋ Add a drink</button></div>
+    ${alJournal()}`;
+}
+function alChart() {
+  const n = ui.alN || 12, tw = parseDay(weekOf(isoDay(new Date()))), by = {}; S.drinks.forEach(x => { const k = weekOf(x.date); by[k] = (by[k] || 0) + num(x.units); });
+  const W = [...Array(n)].map((_, i) => { const k = isoDay(plusDays(tw, -7 * (n - 1 - i))); return { k, t: r1(by[k] || 0) }; });
+  const mx = Math.max(AL_LIMIT * 1.2, ...W.map(w => w.t)) * 1.1, gap = n > 26 ? 1 : 3, every = n <= 12 ? 3 : n <= 26 ? 6 : 12, sel = W.find(w => w.k === ui.alSel), lab = k => parseDay(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `<div class="card"><div class="row between"><h3 style="margin:0">Units by week</h3><div class="nf" style="display:flex;gap:4px">${[[12, '12w'], [26, '6m'], [52, '1y']].map(([v, l]) => `<button class="chip ${n === v ? 'on' : ''}" onclick="ui.alN=${v};saveUi();viewAlcohol()">${l}</button>`).join('')}</div></div>
+    <div style="padding-right:46px;margin-top:10px"><div id="alBars" style="position:relative;height:160px;display:flex;align-items:flex-end;gap:${gap}px;border-bottom:1px solid var(--line)">
+      ${W.map(w => `<div onclick="ui.alSel=ui.alSel==='${w.k}'?'':'${w.k}';viewAlcohol()" title="${wkLabel(w.k)}: ${uStr(w.t)}" style="flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer">
+        ${n <= 12 && w.t ? `<div style="font-size:.6rem;line-height:1.3;text-align:center;color:var(--muted)">${w.t}</div>` : ''}<div style="flex:none;height:${w.t / mx * 100}%;min-height:${w.t ? 2 : 0}px;background:${alCol(w.t)};border-radius:3px 3px 0 0;opacity:${sel && sel !== w ? .45 : 1}"></div></div>`).join('')}
+      <div style="position:absolute;left:0;right:0;bottom:${AL_LIMIT / mx * 100}%;border-top:2px dashed var(--ink);opacity:.6;pointer-events:none"></div>
+      <span class="small" style="position:absolute;left:100%;margin-left:4px;bottom:calc(${AL_LIMIT / mx * 100}% - 8px);font-size:.68rem;line-height:16px;white-space:nowrap">limit ${AL_LIMIT}</span></div>
+    <div style="display:flex;gap:${gap}px;margin-top:3px">${W.map((w, i) => `<div style="flex:1;min-width:0;font-size:.6rem;color:var(--muted);display:flex;justify-content:center;white-space:nowrap">${(n - 1 - i) % every === 0 ? `<span>${lab(w.k)}</span>` : ''}</div>`).join('')}</div></div>
+    <div class="small mt">${sel ? `<b style="color:${alCol(sel.t)}">${wkLabel(sel.k)}: ${uStr(sel.t)}</b> – ${alOver(sel.t) ? 'over' : 'within'} the limit` : '<span class="muted">Green = within the limit, red = over. Tap a bar for the week. Weeks run Monday to Sunday.</span>'}</div></div>`;
+}
+const drinkQty = x => { const D = DRINKS[x.type]; return D && x.qty ? `${x.qty} ${+x.qty === 1 ? D.one : D.many}` : ''; };
+function alJournal() {
+  if (!S.drinks.length) return `<div class="card empty">🍺<br>No entries yet.<br><span class="small">Leave the units blank to use the averages above.</span></div>`;
+  const by = {}; S.drinks.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.added || '').localeCompare(a.added || '')).forEach(x => { const k = weekOf(x.date); (by[k] = by[k] || []).push(x); });
+  return Object.keys(by).sort().reverse().map(k => { const t = r1(by[k].reduce((a, x) => a + num(x.units), 0)), o = alOver(t), c = alCol(t);
+    return `<div class="card al-week ${o ? 'al-over' : 'al-ok'}" style="padding:0;overflow:hidden;border-color:${c}"><div class="row between" style="padding:8px 12px;background:${c};color:#fff"><b>${wkLabel(k)}</b><b class="nf">${o ? '⚠️' : '✓'} ${uStr(t)}</b></div>
+      ${by[k].map(x => `<div class="wrow" style="padding:9px 12px;background:${o ? '#fbe6e2' : '#ebf3e5'}" onclick="drinkModal('${x.id}')"><span style="font-size:1.3rem">${(DRINKS[x.type] || DRINKS.Beer).icon}</span>
+        <div style="flex:1;min-width:0"><b>${esc(x.type)}</b> <span class="muted small">${parseDay(x.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          <div class="muted small">${esc([drinkQty(x), x.est ? 'average units used' : ''].filter(Boolean).join(' · '))}</div></div><b class="nf" style="color:${c}">${uStr(num(x.units))}</b></div>`).join('')}</div>`; }).join('');
+}
+let dkType = 'Beer';
+function drinkModal(id) {
+  const x = id ? S.drinks.find(d => d.id === id) : { date: isoDay(new Date()), type: ui.alLast || 'Beer', qty: 1, units: '', est: true }; if (!x) return;
+  dkType = DRINKS[x.type] ? x.type : 'Beer';
+  openModal(`<h3>${id ? 'Edit' : 'Add a'} drink</h3>
+    <label for="dk_d">Date</label><input id="dk_d" type="date" max="${isoDay(new Date())}" value="${esc(x.date)}">
+    <label>Wine or beer</label><div class="seg" id="dk_t" style="margin:0">${Object.keys(DRINKS).map(t => `<button type="button" data-t="${t}" onclick="dkType='${t}';dkDraw()">${DRINKS[t].icon} ${t}</button>`).join('')}</div>
+    <div class="grid2"><div><label for="dk_q" id="dk_ql"></label><input id="dk_q" type="number" min="0" step="any" inputmode="decimal" value="${esc(x.qty)}" oninput="dkDraw()"></div>
+      <div><label for="dk_u">Total units</label><input id="dk_u" type="number" min="0" step="any" inputmode="decimal" value="${x.est ? '' : esc(x.units)}" oninput="dkDraw()"></div></div>
+    <p class="hint" id="dk_h"></p>
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delDrink('${id}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}<button class="btn primary" onclick="saveDrink(${id ? `'${id}'` : 'null'})">💾 Save</button></div>`);
+  dkDraw();
+}
+const dkQty = () => $('#dk_q').value === '' ? 1 : +$('#dk_q').value;
+function dkDraw() {
+  const D = DRINKS[dkType], est = r1(dkQty() * D.units);
+  document.querySelectorAll('#dk_t button').forEach(b => b.classList.toggle('on', b.dataset.t === dkType));
+  $('#dk_ql').textContent = 'How many ' + D.many + '?'; $('#dk_u').placeholder = est;
+  $('#dk_h').textContent = $('#dk_u').value === '' ? `Units left blank: ${est} will be used (${D.units} per ${D.one}).` : 'Using the units you typed for the whole entry.';
+}
+function saveDrink(id) {
+  const date = $('#dk_d').value, q = dkQty(), u = $('#dk_u').value;
+  if (!date) { toast('Pick a date'); return; } if (date > isoDay(new Date())) { toast('That date is in the future'); return; }
+  if (!(q > 0) && u === '') { toast('Enter how many, or the units'); return; } if (u !== '' && !(+u >= 0) || q < 0) { toast('Check the numbers'); return; }
+  const v = { date, type: dkType, qty: q || '', units: u === '' ? r1(q * DRINKS[dkType].units) : Math.round(+u * 100) / 100, est: u === '', updated: nowIso() };
+  if (id) Object.assign(S.drinks.find(d => d.id === id), v); else S.drinks.push(Object.assign({ id: uid(), added: nowIso() }, v));
+  ui.alLast = dkType; saveUi(); save(); closeModal(); viewAlcohol(); toast(`${id ? 'Saved' : 'Added'} – ${uStr(v.units)}`);
+}
+function delDrink(id) { if (!confirm('Delete this entry?')) return; S.drinks = S.drinks.filter(d => d.id !== id); save(); closeModal(); viewAlcohol(); }
+function exportDrinks() {
+  const wk = {}; S.drinks.forEach(x => { const k = weekOf(x.date); wk[k] = (wk[k] || 0) + num(x.units); });
+  const rows = [['Date', 'Wine or beer', 'Drinks', 'Units', 'Average units used', 'Week starting', 'Week total', 'Over the limit']];
+  S.drinks.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(x => { const k = weekOf(x.date); rows.push([x.date, x.type, x.qty, x.units, x.est ? 'yes' : '', k, r1(wk[k]), alOver(r1(wk[k])) ? 'yes' : '']); });
+  download('alcohol-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
+}
+
 
 render();
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

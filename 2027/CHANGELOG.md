@@ -1,5 +1,10 @@
 # 2027 – changelog
 
+## 2026-12-28.1
+- Books: audiobook listening time is now two boxes, hours : minutes, because phone number pads have no ":" key
+- Books: "One book a month" bar at the top – green on target, red when behind, with a marker for how many are due by now (each month's book is due by the end of that month; books, eBooks and audiobooks all count)
+- New Alcohol tab: the 14 units a week guideline and average units for a pint of beer (2.3) and a large glass of wine (3); journal of date, wine or beer, and units (left blank, the averages are used), totalled Monday to Sunday and shown green within the limit or red over it; bar graph by week with the limit line; weekly and monthly averages; CSV export and included in backups
+
 ## 2026-12-19.2
 - Books tab: choosing Audiobook (wish list or read list) shows a Listening time box in hh:mm; shown on each audiobook, total listening time under the Audiobooks count, and in both CSV exports
 
