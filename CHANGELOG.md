@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28.1
+- Shop timer: starts when the first item goes in the basket and stops when checkout is completed; shown in the basket bar and on the checkout screen, where the minutes can be changed (0 = leave it out). Over 6 hours is treated as a forgotten checkout and not recorded
+- Journal: each shop shows items bought, total time and time per item, with a bar graph for each across the last 12 / 26 / 52 shops (tap a bar for the details); new sorts Longest time and Slowest per item; times are in the CSV export
+- History → Items bought: arranged under category headings, with By category / By frequency buttons, a category filter and "Bought N times" on every item (also in the CSV export)
+- Adding an item: if it matches, or partly matches, something in History, a box asks "This item was found in history – do you want to add it?" Yes adds it with its last quantity, price and category; No goes back to what you typed, and Add then adds it as a new item
+
 ## 2026-12-21.1
 - Shopping → 🍷 Wine: a wine list with date, shop, red / white (also rosé, sparkling), wine, vineyard, type, country, year, wine of the week price and normal price, plus notes; shows the saving when bought as wine of the week
 - 🕘 From history: pick any wine you've bought and checked out – date, shop and price per bottle are filled in, with type, colour and country guessed from the name (and vineyard/type/country/year copied from the last time you listed the same wine). ⇄ swaps the price into the wine of the week box

@@ -161,7 +161,7 @@ body.has-cart main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-21.1';
+const VERSION = '2026-12-28.1';
 const KEY = 'cooking.data.v1';
 const UIKEY = 'cooking.ui.v1';
 const FALLBACK_PROXIES = [
@@ -367,7 +367,7 @@ function render() {
   const [v, arg] = h.split('/');
   const tab = ['recipe', 'edit', 'import'].includes(v) ? 'recipes' : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  closeModal(); document.body.classList.remove('has-cart');
+  closeModal(); $('#histAsk')?.remove(); document.body.classList.remove('has-cart');
   const views = { stock: viewStock, recipes: viewRecipes, recipe: viewRecipe, edit: viewEdit, import: viewImport, plan: viewPlan, shop: viewShop, convert: viewConvert, data: viewData };
   (views[v] || viewRecipes)(arg);
   stockBadge();
@@ -1210,18 +1210,90 @@ function renderShopItems() {
   $('#shopItems').innerHTML = `<div class="card" style="padding:2px 10px">${h || `<div class="empty">${S.shopping.some(i => !i.unavail) ? ((ui.shopShow || 'all') === 'basket' ? 'Nothing in the basket yet.' : (ui.shopShow || 'all') === 'out' ? 'Everything is in the basket 🎉' : 'Nothing matches.') : 'Your list is empty 🎉<br><span class="small">Add items above, copy them from a recipe, or re-use items from History.</span>'}</div>`}</div>`;
   cartBar();
 }
+/* --- shop timer: runs from the first item put in the basket until checkout --- */
+const TIMER_MAX = 6 * 3600; // longer than this = checkout was forgotten, so it isn't recorded unless a time is typed in
+const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60); };
+const fmtDur = s => { s = Math.round(s); if (s < 60) return s + ' sec'; if (s < 3600) { const m = Math.floor(s / 60), x = s % 60; return m + ' min' + (x ? ' ' + x + ' sec' : ''); } return fmtMins(Math.round(s / 60)); };
+const basketStart = items => { const t = items.filter(i => i.done && i.doneAt).map(i => i.doneAt); return t.length ? Math.min(...t) : null; };
+const basketSecs = items => { const t = basketStart(items); return t === null ? null : Math.max(0, Math.round((Date.now() - t) / 1000)); };
+// taking the first item back out mustn't restart the clock while other items from the same shop are still in the basket
+function keepStart(i) {
+  if (!i || !i.doneAt) return;
+  const rest = S.shopping.filter(x => x !== i && x.done && x.doneAt && (curShop() === null || x.shop === i.shop)).sort((a, b) => a.doneAt - b.doneAt)[0];
+  if (rest && i.doneAt < rest.doneAt) rest.doneAt = i.doneAt;
+  delete i.doneAt;
+}
+function timerTick() {
+  const a = $('#shopTimer'), b = $('#coTimer'); if (!a && !b) return;
+  const s = basketSecs(shopVisible()), txt = s === null ? '' : '⏱ ' + clock(s);
+  if (a) a.textContent = txt; if (b && s !== null) b.textContent = clock(s);
+}
+setInterval(timerTick, 1000);
+const jSecs = j => +j.secs > 0 ? +j.secs : null;
+const jPer = j => jSecs(j) && j.count ? jSecs(j) / j.count : null;
 function cartBar() {
   const el = $('#cartBar'); if (!el) return;
   const vis = shopVisible(), inB = vis.filter(i => i.done);
   const tot = vis.reduce((t, i) => t + lineCost(i), 0), bt = inB.reduce((t, i) => t + lineCost(i), 0);
   const pct = vis.length ? Math.round(inB.length / vis.length * 100) : 0;
   el.innerHTML = `<div class="cartbar"><div style="flex:1;min-width:0">
-      <div><b>🧺 ${inB.length} / ${vis.length}</b> in basket · <b>${money(bt) || '£0.00'}</b></div>
+      <div><b>🧺 ${inB.length} / ${vis.length}</b> in basket · <b>${money(bt) || '£0.00'}</b> <b id="shopTimer" style="float:right;color:var(--ok);font-variant-numeric:tabular-nums"></b></div>
       <div class="bar"><span style="width:${pct}%"></span></div>
       <div class="muted small">List total ${money(tot) || '£0.00'}${vis.some(i => i.price === '') ? ' (some items unpriced)' : ''}</div></div>
     <button class="btn ok nf" onclick="checkout()" ${inB.length ? '' : 'disabled'}>Checkout</button></div>`;
+  timerTick();
 }
-function quickAdd() { const v = $('#si').value.trim(); shopEdit(null, v); }
+let noHist = ''; // text the "found in history" question was answered No for
+function quickAdd() {
+  const v = $('#si').value.trim();
+  const m = v && recKey(v) !== noHist ? histMatches(v) : [];
+  if (!m.length) { noHist = ''; shopEdit(null, v); return; }
+  histAsk(v, m, h => {
+    if (S.shopping.some(i => !i.done && !i.unavail && recKey(i.text) === recKey(h.text))) { toast(h.text + ' is already on the list'); $('#si').value = ''; return; }
+    const sh = curShop();
+    S.shopping.push(fixShop({ text: h.text, comment: h.comment || '', qty: h.qty, price: h.price ?? '', unitP: h.price === '' || h.price == null ? '' : unitOf(h), shop: sh === null ? h.shop || '' : sh, category: h.category }));
+    save(); viewShop(); toast('Added ' + h.text);
+  }, () => { noHist = recKey(v); const e = $('#si'); e.value = v; e.focus(); e.setSelectionRange(v.length, v.length); toast(`Tap Add again to add “${v}” as a new item`, 3500); });
+}
+/* --- look for an item in History: the same name, or a partial match --- */
+const histWords = t => String(t || '').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const wordStem = w => w.length > 3 ? w.replace(/(oes|s)$/, m => m === 'oes' ? 'o' : '') : w;
+function histMatches(text) {
+  const tw = histWords(text), ts = tw.map(wordStem); if (tw.join('').length < 2) return [];
+  const times = timesBought(), last = new Map();
+  S.history.forEach(h => { const k = recKey(h.text), p = last.get(k); if (!p || h.date >= p.date) last.set(k, h); });
+  const out = [];
+  last.forEach((h, k) => {
+    const hs = histWords(h.text), st = hs.map(wordStem); if (!hs.length) return;
+    let score = 0;
+    if (k === recKey(text) || st.join(' ') === ts.join(' ')) score = 3;
+    else if (tw.every((w, n) => hs.some((x, m) => x.startsWith(w) || st[m] === ts[n]))) score = 2; // "milk" finds "semi-skimmed milk"
+    else if (st.every(x => ts.includes(x))) score = 1; // "large bananas" finds "bananas"
+    if (score) out.push({ h, score, n: times[k] });
+  });
+  return out.sort((a, b) => b.score - a.score || b.n - a.n || a.h.text.localeCompare(b.h.text)).slice(0, 8);
+}
+// sits on top of whatever is open (its own overlay), so the item form underneath keeps what has been typed
+function histAsk(typed, found, yes, no) {
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'histAsk'; bg.style.zIndex = 55;
+  const one = found.length === 1;
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>🕘 ${one ? 'This item was found in history' : 'These items were found in history'}</h3>
+    <p class="muted" style="margin:0 0 8px">You typed “${esc(typed)}”.</p>
+    <div class="pick">${found.map(({ h, n }, k) => `<label style="align-items:center"><input type="radio" name="hm" value="${k}" ${k ? '' : 'checked'} style="width:20px;height:20px;flex:none${one ? ';display:none' : ''}"><span style="flex:1"><b>${esc(h.text)}</b><div class="muted small">${esc([h.category, h.shop].filter(Boolean).join(' · '))} · bought ${n} time${n === 1 ? '' : 's'}</div></span><b>${h.price === '' || h.price == null ? '' : money(unitOf(h))}</b></label>`).join('')}</div>
+    <p style="margin:12px 0 0"><b>Do you want to add ${one ? 'it' : 'the selected item'}?</b></p>
+    <div class="grid2 mt"><button class="btn" id="hmNo">No</button><button class="btn primary" id="hmYes">Yes</button></div></div>`;
+  document.body.appendChild(bg);
+  $('#hmYes').onclick = () => { const h = found[+bg.querySelector('input:checked').value].h; bg.remove(); yes(h); };
+  $('#hmNo').onclick = () => { bg.remove(); no(); };
+  $('#hmYes').focus();
+}
+// the full item form (＋ Add at the top): the same question for a partial match; an exact match just fills the form in
+function seHist() {
+  seGuess();
+  const el = $('#se_text'), v = el.value.trim(); if (!v || recKey(v) === noHist || $('#histAsk')) return;
+  const m = histMatches(v); if (!m.length || m.some(x => recKey(x.h.text) === recKey(v))) return;
+  histAsk(v, m, h => { el.value = h.text; $('#se_price').value = ''; seGuess(); }, () => { noHist = recKey(v); el.focus(); });
+}
 
 /* --- use-by prompt when an item goes in the basket (perishables only) --- */
 const PERISH_CATS = ['Meat & fish', 'Dairy', 'Cheese', 'Eggs', 'Bakery', 'Cakes', 'Pastry', 'Savoury', 'Frozen', 'Fruit & veg'];
@@ -1269,7 +1341,8 @@ function ubDone(id, keep) {
 }
 function toggleShop(id) {
   const i = S.shopping.find(x => x.id === id); if (!i) return;
-  i.done = !i.done; save(); renderShopItems();
+  i.done = !i.done; if (i.done) i.doneAt = Date.now(); else keepStart(i);
+  save(); renderShopItems();
   if (i.done && ubAsk(i)) useByPrompt(id);
 }
 let seFrom = '';
@@ -1277,7 +1350,7 @@ function shopEdit(id, preset, from) {
   seFrom = from || '';
   const i = id ? S.shopping.find(x => x.id === id) : fixShop({ text: preset || '', shop: curShop() ?? (S.settings.lastShop || ''), category: '' }); if (!i) return;
   openModal(`${seFrom === 'checkout' ? `<button class="btn sm" type="button" onclick="seFrom='';checkout()">← Back to checkout</button>` : ''}<h3>${id ? 'Edit item' : 'Add item'}</h3>
-    <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="seGuess()">
+    <label for="se_text">Item *</label><input id="se_text" value="${esc(i.text)}" list="dlItems2" onchange="${id ? 'seGuess()' : 'seHist()'}">
     <label for="se_comment">Comments</label><textarea id="se_comment" style="min-height:56px" placeholder="e.g. the large bag, check for offers, Helen's brand">${esc(i.comment || '')}</textarea>
     <datalist id="dlItems2">${uniq(S.history.map(h => h.text)).slice(-300).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2">
@@ -1355,6 +1428,7 @@ function shopSave(id, another) {
   const un = $('#se_un').checked, old = id ? S.shopping.find(x => x.id === id) : null;
   if (un && !(old && old.unavail)) Object.assign(v, { unavail: true, done: false, unShop: v.shop, unDate: isoDay(new Date()) });
   if (!un) v.unavail = false;
+  if (v.done && !(old && old.done && old.doneAt)) v.doneAt = Date.now(); else if (!v.done && old) keepStart(old);
   if (id) Object.assign(S.shopping.find(x => x.id === id), v); else S.shopping.push(fixShop(v));
   if (v.shop) S.settings.lastShop = v.shop;
   save(); closeModal(); viewShop();
@@ -1362,10 +1436,11 @@ function shopSave(id, another) {
   if (another) shopEdit(); else toast(id ? 'Saved' : 'Added ' + text);
 }
 function shopDelete(id) {
+  keepStart(S.shopping.find(x => x.id === id));
   S.shopping = S.shopping.filter(x => x.id !== id); save(); closeModal(); viewShop();
   if (seFrom === 'checkout') { seFrom = ''; if (shopVisible().some(x => x.done)) checkout(); }
 }
-function untickAll() { shopVisible().forEach(i => i.done = false); save(); renderShopItems(); }
+function untickAll() { shopVisible().forEach(i => { i.done = false; delete i.doneAt; }); save(); renderShopItems(); }
 function clearShop() {
   const vis = shopVisible(); if (!vis.length) return;
   if (!confirm(`Remove ${vis.length === S.shopping.length ? 'all ' + vis.length : 'these ' + vis.length} item${vis.length === 1 ? '' : 's'} from the list?`)) return;
@@ -1405,7 +1480,7 @@ function shareShop() { if (!shopVisible().some(i => !i.done)) { toast('Nothing l
 /* --- unavailable items: kept on a separate list until bought somewhere else --- */
 function markUnavail(id) {
   const i = S.shopping.find(x => x.id === id); if (!i) return;
-  Object.assign(i, { unavail: true, done: false, unShop: i.shop, unDate: isoDay(new Date()) }); save(); renderShopItems(); viewShopTabsCount();
+  keepStart(i); Object.assign(i, { unavail: true, done: false, unShop: i.shop, unDate: isoDay(new Date()) }); save(); renderShopItems(); viewShopTabsCount();
   toast(`${i.text} moved to Unavailable`);
 }
 function viewShopTabsCount() { const b = document.querySelectorAll('#main .seg button'); if (b.length >= 2) { const n = S.shopping.filter(i => i.unavail).length; b[0].querySelector('small').textContent = S.shopping.length - n; b[1].querySelector('small').textContent = n; } }
@@ -1483,6 +1558,7 @@ function checkout() {
   const shop = curShop() || Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || S.settings.lastShop || '';
   const byCat = {}; basket.forEach(i => byCat[i.category || 'Other'] = (byCat[i.category || 'Other'] || 0) + lineCost(i));
   const total = basket.reduce((t, i) => t + lineCost(i), 0), unpriced = basket.filter(i => i.price === '').length;
+  const secs0 = basketSecs(basket), tooLong = secs0 !== null && secs0 > TIMER_MAX;
   openModal(`<h3>Checkout</h3>
     <div class="grid2"><div><label for="co_shop">Shop</label>${shopSelect('co_shop', shop)}</div>
     <div><label for="co_date">Date</label><input id="co_date" type="date" value="${isoDay(new Date())}"></div></div>
@@ -1490,6 +1566,10 @@ function checkout() {
       <tr><th>Total · ${basket.length} item${basket.length === 1 ? '' : 's'}</th><th style="text-align:right">${money(total)}</th></tr></table>
       ${unpriced ? `<p class="hint">⚠️ ${unpriced} item${unpriced === 1 ? ' has' : 's have'} no price and count as £0 – tap Cancel and add prices if you want them included.</p>` : ''}</div>
     <label for="co_actual">Actual amount paid (optional – e.g. from the receipt)</label><input id="co_actual" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(total || 0).toFixed(2)}">
+    <div class="card mt"><div class="row between"><h3 style="margin:0">⏱ Time in the shop</h3><b class="nf" id="coTimer" style="font-variant-numeric:tabular-nums">${secs0 === null ? 'Not timed' : clock(secs0)}</b></div>
+      ${tooLong ? `<p class="hint">⚠️ The timer has been running for over 6 hours, so it won't be recorded. Type the minutes below if you know them.</p>` : ''}
+      <label for="co_mins">Change to (minutes, optional)</label><input id="co_mins" type="number" step="1" min="0" inputmode="numeric" placeholder="${secs0 === null || tooLong ? 'e.g. 25' : 'Leave blank to use the timer'}">
+      <p class="hint">Runs from the first item in the basket until you complete checkout. Enter 0 to leave the time out.</p></div>
     <div class="card mt"><div class="row between"><h3 style="margin:0">🧊 Into the inventory</h3>
       <button class="btn sm nf" type="button" onclick="document.querySelectorAll('#coInv select').forEach(x=>x.value='-')">None</button></div>
       <p class="hint">Choose where each item goes, or “Don't add” (e.g. household items). It remembers your choice for next time. Tap an item or ✎ to change its quantity or price.</p>
@@ -1499,9 +1579,11 @@ function checkout() {
     <div class="grid2 mt"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ok" id="coGo">✓ Complete checkout</button></div>`);
   $('#coGo').onclick = () => {
     const shopV = $('#co_shop').value.trim() || 'Unknown shop', date = $('#co_date').value || isoDay(new Date()), actual = $('#co_actual').value;
+    const mins = $('#co_mins').value, run = basketSecs(basket);
+    const secs = mins !== '' ? Math.max(0, Math.round(+mins * 60)) || '' : run === null || run > TIMER_MAX ? '' : Math.max(1, run);
     const jid = uid();
     const items = basket.map(i => ({ id: uid(), text: i.text, comment: i.comment || '', shop: shopV, category: i.category || 'Other', tag: i.tag, qty: +i.qty || 1, price: i.price, date, journalId: jid }));
-    S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
+    S.journal.push({ id: jid, date, shop: shopV, byCategory: byCat, total: Math.round(total * 100) / 100, actual: actual === '' ? '' : +actual, count: basket.length, secs, items: items.map(({ journalId, shop, date, ...x }) => x), created: nowIso() });
     const pcNew = items.map(i => priceChangeFor(i, S.history)).filter(Boolean);
     S.history.push(...items);
     let nInv = 0; S.settings.invLoc = S.settings.invLoc || {};
@@ -1514,16 +1596,17 @@ function checkout() {
     });
     const ids = new Set(basket.map(i => i.id)); S.shopping = S.shopping.filter(i => !ids.has(i.id));
     S.settings.lastShop = shopV; save(); closeModal(); stockBadge();
-    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}${nInv ? ` · ${nInv} item${nInv === 1 ? '' : 's'} added to inventory` : ''}${pcNew.length ? ` · ${pcNew.length} price change${pcNew.length === 1 ? '' : 's'} (see History)` : ''}`, 4500);
+    ui.shopTab = 'journal'; ui.openJ = jid; saveUi(); viewShop(); toast(`Checked out ${money(total)} at ${shopV}${secs ? ` in ${fmtDur(secs)}` : ''}${nInv ? ` · ${nInv} item${nInv === 1 ? '' : 's'} added to inventory` : ''}${pcNew.length ? ` · ${pcNew.length} price change${pcNew.length === 1 ? '' : 's'} (see History)` : ''}`, 4500);
   };
 }
-const JRN_SORTS = [['date-desc', 'Newest first'], ['date-asc', 'Oldest first'], ['total-desc', 'Biggest spend'], ['total-asc', 'Smallest spend'], ['shop', 'Shop A–Z'], ['count', 'Most items']];
+const JRN_SORTS = [['date-desc', 'Newest first'], ['date-asc', 'Oldest first'], ['total-desc', 'Biggest spend'], ['total-asc', 'Smallest spend'], ['shop', 'Shop A–Z'], ['count', 'Most items'], ['time', 'Longest time'], ['per', 'Slowest per item']];
 const jTotal = j => j.actual !== '' && j.actual != null ? +j.actual : +j.total;
 function viewJournal() {
   const q = (ui.jrnQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   let list = S.journal.filter(j => q.every(w => [j.date, fmtDate(j.date), j.shop, Object.keys(j.byCategory).join(' '), j.items.map(i => i.text + ' ' + (i.tag || '')).join(' '), jTotal(j).toFixed(2)].join(' ').toLowerCase().includes(w)));
   const s = { 'date-desc': (a, b) => b.date.localeCompare(a.date) || (b.created || '').localeCompare(a.created || ''), 'date-asc': (a, b) => a.date.localeCompare(b.date),
-    'total-desc': (a, b) => jTotal(b) - jTotal(a), 'total-asc': (a, b) => jTotal(a) - jTotal(b), shop: (a, b) => a.shop.localeCompare(b.shop) || b.date.localeCompare(a.date), count: (a, b) => b.count - a.count };
+    'total-desc': (a, b) => jTotal(b) - jTotal(a), 'total-asc': (a, b) => jTotal(a) - jTotal(b), shop: (a, b) => a.shop.localeCompare(b.shop) || b.date.localeCompare(a.date), count: (a, b) => b.count - a.count,
+    time: (a, b) => (jSecs(b) || 0) - (jSecs(a) || 0), per: (a, b) => (jPer(b) || 0) - (jPer(a) || 0) };
   list.sort(s[ui.jrnSort] || s['date-desc']);
   const ym = isoDay(new Date()).slice(0, 7), yr = ym.slice(0, 4);
   const sum = f => S.journal.filter(f).reduce((t, j) => t + jTotal(j), 0);
@@ -1534,9 +1617,10 @@ function viewJournal() {
     <div class="row mt"><select onchange="ui.jrnSort=this.value;saveUi();viewJournal()">${opts(JRN_SORTS, ui.jrnSort || 'date-desc')}</select></div>
     <div class="mt">${list.map(j => `<div class="card">
       <div class="row between" onclick="ui.openJ=ui.openJ==='${j.id}'?'':'${j.id}';viewJournal()" style="cursor:pointer">
-        <div><b>${esc(j.shop)}</b><div class="muted small">${parseDay(j.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${j.count} item${j.count === 1 ? '' : 's'}</div></div>
+        <div><b>${esc(j.shop)}</b><div class="muted small">${parseDay(j.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${j.count} item${j.count === 1 ? '' : 's'}${jSecs(j) ? ` · ⏱ ${fmtDur(jSecs(j))}` : ''}</div></div>
         <div class="nf" style="text-align:right"><b>${money(jTotal(j))}</b>${j.actual !== '' && j.actual != null && Math.abs(j.actual - j.total) > .005 ? `<div class="muted small">items ${money(j.total)}</div>` : ''}</div></div>
-      ${ui.openJ === j.id ? `<table class="mt">${Object.entries(j.byCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td style="text-align:right">${money(v)}</td></tr>`).join('')}</table>
+      ${ui.openJ === j.id ? `<div class="res mt"><div>Items bought</div><div>${j.count}</div><div>Total time of shop</div><div>${jSecs(j) ? fmtDur(jSecs(j)) : 'Not timed'}</div><div>Time per item</div><div>${jPer(j) ? fmtDur(jPer(j)) : '–'}</div></div>
+        <table class="mt">${Object.entries(j.byCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td style="text-align:right">${money(v)}</td></tr>`).join('')}</table>
         <h3 class="mt" style="margin-top:12px">Items</h3><table>${j.items.map(i => `<tr><td>${+i.qty !== 1 ? fmtQ(+i.qty) + ' × ' : ''}${esc(i.text)}${i.tag ? `<div class="muted small">🏷 ${esc(i.tag)}</div>` : ''}</td><td class="muted small">${esc(i.category)}</td><td style="text-align:right">${i.price === '' ? '–' : money(lineCost(i))}</td></tr>`).join('')}</table>
         <div class="grid2 mt"><button class="btn" onclick="relist('${j.id}')">🛒 Shop these again</button><button class="btn danger" onclick="delJournal('${j.id}')">🗑 Delete entry</button></div>` : ''}
     </div>`).join('') || `<div class="empty">${S.journal.length ? 'Nothing matches.' : 'No shops yet. Tick items into your basket and press <b>Checkout</b> to record a shop here.'}</div>`}</div>
@@ -1561,7 +1645,33 @@ function spendSummary(sum, ym, yr) {
       ${cell('Last year', sum(j => j.date.startsWith(ly)), ly)}
     </div>
     <div class="res mt"><div>Average per week this year</div><div>${m2(thisYear / weeksSoFar)}</div><div>Average per month this year</div><div>${m2(thisYear / (now.getMonth() + 1))}</div></div></div>
-    ${weekChart()}`;
+    ${weekChart()}
+    ${tripCharts()}`;
+}
+/* --- items, time and time per item for each shop --- */
+function tripCharts() {
+  if (!S.journal.length) return '';
+  const n = ui.trN || 12, sel = ui.trSel;
+  const L = S.journal.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.created || '').localeCompare(b.created || '')).slice(-n);
+  const s = L.find(j => j.id === sel), gap = L.length > 26 ? 1 : 3, every = Math.max(1, Math.ceil(L.length / 6));
+  const lab = j => parseDay(j.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const chart = (title, val, short, long) => {
+    const vs = L.map(val), got = vs.filter(v => v !== null), mx = Math.max(...got, 0) || 1, avg = got.length ? got.reduce((a, b) => a + b, 0) / got.length : 0;
+    return `<div class="trip-chart" style="margin-top:14px"><div class="row between"><b class="small">${title}</b><span class="muted small nf">${got.length ? 'average ' + long(avg) : ''}</span></div>
+      ${got.length ? `<div style="position:relative;height:104px;margin-top:4px;display:flex;align-items:flex-end;gap:${gap}px;border-bottom:1px solid var(--line)">
+        <div style="position:absolute;left:0;right:0;bottom:${avg / mx * 86}%;border-top:1px dashed var(--muted);pointer-events:none"></div>
+        ${L.map((j, k) => `<div onclick="ui.trSel=ui.trSel==='${j.id}'?'':'${j.id}';viewJournal()" title="${esc(j.shop)} ${lab(j)}: ${vs[k] === null ? 'not timed' : long(vs[k])}" style="flex:1;max-width:44px;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer">
+          ${L.length <= 12 && vs[k] !== null ? `<div style="font-size:.6rem;line-height:1.3;text-align:center;color:var(--muted);position:relative;background:var(--card)">${short(vs[k])}</div>` : ''}
+          <div style="height:${vs[k] === null ? 0 : vs[k] / mx * 86}%;min-height:${vs[k] ? 2 : 0}px;flex:none;background:${j.id === sel ? 'var(--acc2)' : 'var(--acc)'};border-radius:3px 3px 0 0;opacity:${s && j.id !== sel ? .5 : 1}"></div></div>`).join('')}</div>
+      <div style="display:flex;gap:${gap}px;margin-top:3px">${L.map((j, k) => `<div style="flex:1;max-width:44px;min-width:0;font-size:.6rem;color:var(--muted);display:flex;justify-content:center;white-space:nowrap">${(L.length - 1 - k) % every === 0 ? `<span>${lab(j)}</span>` : ''}</div>`).join('')}</div>`
+      : '<div class="muted small mt">No timed shops yet – this fills in from your next checkout.</div>'}</div>`;
+  };
+  return `<div class="card"><div class="row between"><h3 style="margin:0">Items and time per shop</h3>
+      <div class="nf" style="display:flex;gap:4px">${[[12, 'Last 12'], [26, '26'], [52, '52']].map(([v, l]) => `<button class="chip ${n === v ? 'on' : ''}" onclick="ui.trN=${v};saveUi();viewJournal()">${l}</button>`).join('')}</div></div>
+    ${chart('Items bought', j => +j.count || 0, v => v, v => String(Math.round(v * 10) / 10))}
+    ${chart('Total time (minutes)', jSecs, v => Math.max(1, Math.round(v / 60)), fmtDur)}
+    ${chart('Time per item (min:sec)', jPer, clock, fmtDur)}
+    <div class="small mt" style="min-height:1.4em">${s ? `<b>${esc(s.shop)}, ${lab(s)}:</b> ${s.count} item${s.count === 1 ? '' : 's'} · ${jSecs(s) ? `${fmtDur(jSecs(s))} · ${fmtDur(jPer(s))} per item` : 'not timed'}` : '<span class="muted">Tap a bar to see that shop. Dashed line = average.</span>'}</div></div>`;
 }
 function weekChart() {
   const n = ui.wkN || 12, tw = weekStartOf(new Date());
@@ -1587,7 +1697,9 @@ function delJournal(jid) {
   if (!confirm('Delete this shop from the journal? Its items are removed from History too.')) return;
   S.journal = S.journal.filter(j => j.id !== jid); S.history = S.history.filter(h => h.journalId !== jid); save(); viewJournal();
 }
-const HIST_SORTS = [['date-desc', 'Newest bought'], ['date-asc', 'Oldest bought'], ['text', 'Item A–Z'], ['category', 'Category'], ['shop', 'Shop'], ['tag', 'Tag'], ['price', 'Price – highest'], ['qty', 'Quantity'], ['count', 'Most often bought']];
+const HIST_SORTS = [['category', 'Category'], ['count', 'Purchase frequency'], ['date-desc', 'Newest bought'], ['date-asc', 'Oldest bought'], ['text', 'Item A–Z'], ['shop', 'Shop'], ['tag', 'Tag'], ['price', 'Price – highest'], ['qty', 'Quantity']];
+if (!ui.histByCat) { ui.histByCat = 1; ui.histSort = 'category'; saveUi(); } // Dec 2026: History opens arranged by category
+function timesBought() { const t = {}; S.history.forEach(h => { const k = recKey(h.text); t[k] = (t[k] || 0) + 1; }); return t; }
 let histSel = new Set();
 /* --- price changes: worked out from History by comparing each purchase with the previous purchase of the same item --- */
 const unitPrice = h => h.price === '' || h.price == null || isNaN(h.price) ? null : (+h.price) / (+h.qty > 0 ? +h.qty : 1);
@@ -1641,17 +1753,18 @@ function viewHistory() {
   const q = (ui.histQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   let list = S.history.filter(h => q.every(w => (shopHay(h) + ' ' + h.date + ' ' + fmtDate(h.date)).toLowerCase().includes(w)));
   if (ui.histRec) list = list.filter(h => isRec(h.text));
-  const times = {}; S.history.forEach(h => { const k = h.text.toLowerCase(); times[k] = (times[k] || 0) + 1; });
-  if (ui.histUnique !== false) { const seen = new Map(); list.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(h => { const k = h.text.toLowerCase(); if (!seen.has(k)) seen.set(k, h); }); list = [...seen.values()]; }
-  const key = ui.histSort || 'date-desc';
-  if (key === 'count') list.sort((a, b) => times[b.text.toLowerCase()] - times[a.text.toLowerCase()] || a.text.localeCompare(b.text)); else sortItems(list, key, 'date');
-  let h = '', grp = null;
+  const times = timesBought(), hCats = sortCats(uniq(S.history.map(h => h.category || 'Other')));
+  const cat = hCats.includes(ui.histCat) ? ui.histCat : ''; if (cat) list = list.filter(h => (h.category || 'Other') === cat);
+  if (ui.histUnique !== false) { const seen = new Map(); list.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(h => { const k = recKey(h.text); if (!seen.has(k)) seen.set(k, h); }); list = [...seen.values()]; }
+  const key = ui.histSort || 'category';
+  if (key === 'count') list.sort((a, b) => times[recKey(b.text)] - times[recKey(a.text)] || a.text.localeCompare(b.text)); else sortItems(list, key, 'date');
+  let h = '', grp = null; const inGrp = {}; list.forEach(i => { const g = groupOf(i, key); if (g !== null) inGrp[g] = (inGrp[g] || 0) + 1; });
   for (const i of list) {
-    const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)}</div>`; grp = g; }
-    const n = times[i.text.toLowerCase()];
+    const g = groupOf(i, key); if (g !== null && g !== grp) { h += `<div class="group-h">${esc(g)} <small class="muted">${inGrp[g]}</small></div>`; grp = g; }
+    const n = times[recKey(i.text)];
     const rc = recOf(i.text);
     h += `<label class="shop-item" style="margin:0;font-weight:400;font-size:1rem;color:var(--ink)"><input type="checkbox" ${histSel.has(i.id) ? 'checked' : ''} onchange="histSel[this.checked?'add':'delete']('${i.id}');histCount()">
-      <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, i.category, i.tag && '🏷 ' + i.tag, n > 1 && n + '× bought'].filter(Boolean).join(' · '))}</div>${rc ? `<div class="small" style="color:var(--accent,#2e7d5b);font-weight:700">🔁 Recurring · ${esc(rc.shop || 'No shop')}</div>` : ''}</div>
+      <div class="t"><div>${+i.qty !== 1 ? `<b>${esc(fmtQ(+i.qty))} ×</b> ` : ''}${esc(i.text)}</div><div class="muted small">${esc([parseDay(i.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }), i.shop, key !== 'category' && i.category, i.tag && '🏷 ' + i.tag].filter(Boolean).join(' · '))}</div><div class="small">Bought <b>${n}</b> time${n === 1 ? '' : 's'}</div>${rc ? `<div class="small" style="color:var(--accent,#2e7d5b);font-weight:700">🔁 Recurring · ${esc(rc.shop || 'No shop')}</div>` : ''}</div>
       <div class="nf" style="font-weight:700">${i.price === '' ? '' : money(i.price)}</div>
       ${isWineBuy(i) ? `<button class="nf rec-btn${wineFor(i.id) ? ' on' : ''}" onclick="event.preventDefault();event.stopPropagation();wineFromHist('${i.id}')" aria-label="Add to wine list" title="${wineFor(i.id) ? 'In your wine list – tap to edit' : 'Add to wine list'}">🍷</button>` : ''}
       <button class="nf rec-btn${rc ? ' on' : ''}" onclick="event.preventDefault();event.stopPropagation();toggleRec('${i.id}')" aria-label="${rc ? 'Stop recurring' : 'Mark as recurring'}" title="${rc ? 'Recurring – tap to stop' : 'Mark as recurring (weekly)'}">🔁</button>
@@ -1659,7 +1772,10 @@ function viewHistory() {
   }
   $('#shopBody').innerHTML = head + `
     <input type="search" placeholder="Search item, shop, category, tag, date, price…" value="${esc(ui.histQ || '')}" oninput="ui.histQ=this.value;clearTimeout(window._ht);window._ht=setTimeout(()=>{viewHistory();const e=document.querySelector('#shopBody input[type=search]');e.focus();e.setSelectionRange(e.value.length,e.value.length)},300)">
-    <div class="row mt"><select onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS, key)}</select>
+    <div class="seg mt" style="margin-bottom:0"><button class="${key === 'category' ? 'on' : ''}" onclick="ui.histSort='category';saveUi();viewHistory()">🗂 By category</button><button class="${key === 'count' ? 'on' : ''}" onclick="ui.histSort='count';saveUi();viewHistory()">🔢 By frequency</button></div>
+    <div class="grid2 mt"><select aria-label="Sort" onchange="ui.histSort=this.value;saveUi();viewHistory()">${opts(HIST_SORTS.map(([v, l]) => [v, 'Sort: ' + l]), key)}</select>
+      <select aria-label="Category" onchange="ui.histCat=this.value;saveUi();viewHistory()">${opts([['', 'All categories'], ...hCats.map(c => [c, c])], cat)}</select></div>
+    <div class="row mt" style="justify-content:flex-start">
       <button class="chip nf ${ui.histUnique !== false ? 'on' : ''}" onclick="ui.histUnique=ui.histUnique===false;saveUi();viewHistory()">Each item once</button>
       <button class="chip nf ${ui.histRec ? 'on' : ''}" onclick="ui.histRec=!ui.histRec;saveUi();viewHistory()">🔁 Recurring <small>${recurList().length}</small></button></div>
     <p class="hint" style="margin:6px 0 0">Tap 🍷 on a wine to add it to your Wine list. Tap 🔁 on an item to mark it as recurring (bought every week) – the <b>🔁 Recurring</b> button on the shopping list adds them all. Tap ✎ to edit a purchase.</p>
@@ -1934,13 +2050,14 @@ function addFromHistory(items) {
 }
 function exportJournal() {
   const all = uniq(S.journal.flatMap(j => Object.keys(j.byCategory)));
-  const rows = [['Date', 'Shop', 'Items', 'Total of items (£)', 'Actual paid (£)', ...all.map(c => c + ' (£)')]];
-  S.journal.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(j => rows.push([j.date, j.shop, j.count, (+j.total).toFixed(2), j.actual === '' || j.actual == null ? '' : (+j.actual).toFixed(2), ...all.map(c => j.byCategory[c] ? j.byCategory[c].toFixed(2) : '')]));
+  const rows = [['Date', 'Shop', 'Items', 'Total of items (£)', 'Actual paid (£)', 'Time (minutes)', 'Time per item (seconds)', ...all.map(c => c + ' (£)')]];
+  S.journal.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(j => rows.push([j.date, j.shop, j.count, (+j.total).toFixed(2), j.actual === '' || j.actual == null ? '' : (+j.actual).toFixed(2), jSecs(j) ? (jSecs(j) / 60).toFixed(1) : '', jPer(j) ? Math.round(jPer(j)) : '', ...all.map(c => j.byCategory[c] ? j.byCategory[c].toFixed(2) : '')]));
   download('cooking-shop-journal-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 function exportHistory() {
-  const rows = [['Date', 'Shop', 'Item', 'Category', 'Tag', 'Quantity', 'Price paid (£)']];
-  S.history.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(h => rows.push([h.date, h.shop, h.text, h.category, h.tag, h.qty, h.price === '' ? '' : (+h.price).toFixed(2)]));
+  const rows = [['Date', 'Shop', 'Item', 'Category', 'Tag', 'Quantity', 'Price paid (£)', 'Number of times bought']];
+  const times = timesBought();
+  S.history.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(h => rows.push([h.date, h.shop, h.text, h.category, h.tag, h.qty, h.price === '' ? '' : (+h.price).toFixed(2), times[recKey(h.text)]]));
   download('cooking-shop-history-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 
