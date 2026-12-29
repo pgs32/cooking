@@ -1,5 +1,9 @@
 # 2027 – changelog
 
+## 2026-12-29.3
+- Schedule: "This is last year's price" tick box; marked entries show a "2026 price" badge, totals that include them show ≈, and a banner counts them and can list only those
+- Changing the amount clears the mark; the choice is remembered for the next new entry; added to the CSV export
+
 ## 2026-12-29.2
 - New Schedule tab: items, bills and subscriptions listed by month with monthly and yearly totals; one-off, weekly, 4-weekly, monthly, 3-monthly, 6-monthly or yearly; tick when paid; filter by type; CSV export and included in backups
 - The Audible renewal is already in May
