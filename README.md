@@ -33,4 +33,4 @@ Bump `VERSION` in both `index.html` and `sw.js`, add a line to `CHANGELOG.md`, c
 
 ## Also in this repo: 2027 planner
 
-`/2027/` is a separate app – **2027** – for next year's home improvement projects, financial objectives and holidays, with timelines, cost estimates and priorities, plus goals, books, weight and alcohol tracking. Install it from `https://pgs32.github.io/cooking/2027/`. It keeps its own data and backups.
+`/2027/` is a separate app – **2027** – for next year's home improvement projects, financial objectives and holidays, with timelines, cost estimates and priorities, plus a schedule of bills and subscriptions, goals, books, weight and alcohol tracking. Install it from `https://pgs32.github.io/cooking/2027/`. It keeps its own data and backups.

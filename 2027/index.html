@@ -21,8 +21,8 @@ header h1{font-size:1.15rem;margin:0;flex:1;white-space:nowrap;overflow:hidden;t
 header button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:.95rem;white-space:nowrap}
 header .back{font-size:1.3rem;padding:4px 12px}
 main{padding:12px 12px calc(86px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
-nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
-nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.56rem;letter-spacing:-.1px;font-weight:600;min-width:0}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20;overflow-x:auto;scrollbar-width:none}nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs a{flex:1 0 50px;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:.56rem;letter-spacing:-.1px;font-weight:600;min-width:0}
 nav.tabs a span{display:block;font-size:1.2rem;line-height:1.25;filter:grayscale(.6);opacity:.75}
 nav.tabs a.on{color:var(--acc)}nav.tabs a.on span{filter:none;opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -120,6 +120,9 @@ th{color:var(--acc2)}
 .gs{display:inline-block;font-size:.72rem;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted)}
 .gs.g-On{background:#dceaf4;color:var(--holiday)}.gs.g-Behind{background:#f6e2d6;color:var(--hi)}.gs.g-Done{background:#e4eedb;color:var(--money)}.gs.g-Dropped{text-decoration:line-through;opacity:.6}
 .gstep{display:flex;gap:8px;align-items:center;padding:5px 0}.gstep span{flex:1}.gstep button{border:0;background:none;color:var(--muted);font-size:1rem}
+.sc-m{padding:0}.sc-m summary{display:flex;align-items:center;gap:8px;padding:12px;cursor:pointer;list-style:none}.sc-m summary::-webkit-details-marker{display:none}
+.sc-m summary::before{content:'▸';color:var(--muted)}.sc-m[open] summary::before{content:'▾'}.sc-m summary b:last-child{margin-left:auto}.sc-m.now{border-color:var(--acc);border-width:2px}
+.sc-l{padding:0 12px 6px}.sc-r{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.sc-r input{width:22px;height:22px;flex:none}.sc-r .sc-t{flex:1;min-width:0;cursor:pointer;overflow-wrap:anywhere}.sc-r.paid .sc-t b{text-decoration:line-through;opacity:.55}
 .starpick button{background:none;border:0;font-size:1.7rem;color:#c99a2e;padding:0 3px}
 </style>
 </head>
@@ -132,6 +135,7 @@ th{color:var(--acc2)}
   <a href="#list/money" data-tab="money"><span>💷</span>Money</a>
   <a href="#list/holiday" data-tab="holiday"><span>✈️</span>Holidays</a>
   <a href="#timeline" data-tab="timeline"><span>🗓</span>Timeline</a>
+  <a href="#schedule" data-tab="schedule"><span>📅</span>Schedule</a>
   <a href="#goals" data-tab="goals"><span>🎯</span>Goals</a>
   <a href="#books" data-tab="books"><span>📚</span>Books</a>
   <a href="#weight" data-tab="weight"><span>⚖️</span>Weight</a>
@@ -140,7 +144,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-29.1';
+const VERSION = '2026-12-29.2';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -193,7 +197,7 @@ function openModal(html) { closeModal(); const bg = document.createElement('div'
 function closeModal() { const m = $('#modal'); if (m) m.remove(); }
 
 /* ---------- data ---------- */
-function blank() { return { version: 1, items: [], books: [], wish: [], goals: [], weights: [], drinks: [], audible: { credits: 5, expiry: '2027-05-25', renewCost: 69.99, renewCredits: 12, priceDate: '2026-12-29', notes: '', uses: [], updated: '' }, settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
+function blank() { return { version: 1, items: [], books: [], wish: [], goals: [], weights: [], drinks: [], sched: [{ id: 'audible-renewal', name: 'Audible annual renewal', type: 'Subscription', amount: 69.99, date: '2027-05-25', freq: 'yearly', end: '', notes: '12 credits', paid: [], updated: '' }], audible: { credits: 5, expiry: '2027-05-25', renewCost: 69.99, renewCredits: 12, priceDate: '2026-12-29', notes: '', uses: [], updated: '' }, settings: { budget: '', heights: { Simon: '', Helen: '' }, wUnit: 'kg' }, meta: { created: nowIso(), lastBackup: null } }; }
 function fixItem(x) {
   const t = nowIso();
   const i = Object.assign({ id: uid(), type: 'home', title: '', category: '', priority: 2, status: 'Idea', start: '', end: '', estimate: '', actual: '',
@@ -202,7 +206,7 @@ function fixItem(x) {
   i.priority = +i.priority || 2;
   return i;
 }
-function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.goals = (Array.isArray(d.goals) ? d.goals : []).map(fixGoal); d.weights = Array.isArray(d.weights) ? d.weights : []; d.drinks = Array.isArray(d.drinks) ? d.drinks.filter(x => x && /^\d{4}-\d\d-\d\d$/.test(x.date)) : []; d.audible = Object.assign(b.audible, d.audible || {}); if (!Array.isArray(d.audible.uses)) d.audible.uses = []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
+function normalise(d) { const b = blank(); d.items = (d.items || []).map(fixItem); d.books = Array.isArray(d.books) ? d.books : []; d.wish = Array.isArray(d.wish) ? d.wish : []; d.goals = (Array.isArray(d.goals) ? d.goals : []).map(fixGoal); d.weights = Array.isArray(d.weights) ? d.weights : []; d.drinks = Array.isArray(d.drinks) ? d.drinks.filter(x => x && /^\d{4}-\d\d-\d\d$/.test(x.date)) : []; d.sched = (Array.isArray(d.sched) ? d.sched : b.sched).filter(x => x && /^\d{4}-\d\d-\d\d$/.test(x.date)); d.sched.forEach(x => { if (!Array.isArray(x.paid)) x.paid = []; }); d.audible = Object.assign(b.audible, d.audible || {}); if (!Array.isArray(d.audible.uses)) d.audible.uses = []; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.heights = Object.assign({ Simon: '', Helen: '' }, d.settings.heights || {}); d.meta = Object.assign(b.meta, d.meta || {}); return d; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const d = JSON.parse(raw); if (d && Array.isArray(d.items)) return normalise(d); }
@@ -235,8 +239,8 @@ function render() {
   const tab = v === 'list' ? arg : it ? it.type : v === 'edit' && arg && arg.startsWith('new-') ? arg.slice(4) : v;
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   closeModal();
-  ({ alcohol: viewAlcohol, weight: viewWeight, goals: viewGoals, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
-  if (h !== lastView) { window.scrollTo(0, 0); lastView = h; }
+  ({ schedule: viewSchedule, alcohol: viewAlcohol, weight: viewWeight, goals: viewGoals, books: viewBooks, overview: viewOverview, list: viewList, item: viewItem, edit: viewEdit, timeline: viewTimeline, data: viewData }[v] || viewOverview)(arg);
+  if (h !== lastView) { window.scrollTo(0, 0); lastView = h; const n = $('#tabs'), t = $('#tabs a.on'); if (t) n.scrollLeft = t.offsetLeft - (n.clientWidth - t.offsetWidth) / 2; }
 }
 window.addEventListener('hashchange', render);
 
@@ -561,14 +565,14 @@ function viewData() {
     <label for="rf">Restore from a backup file</label><input type="file" id="rf" accept=".json,application/json" onchange="restoreFile(this.files[0]);this.value=''"></div>
   <div class="card"><h3>Export</h3><div class="grid2">
     <button class="btn" onclick="exportCsv()">All plans (.csv)</button><button class="btn" onclick="exportSteps()">Steps (.csv)</button>
-    <button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportGoals()">Goals (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button><button class="btn" onclick="exportDrinks()">Alcohol (.csv)</button>
+    <button class="btn" onclick="exportSched()">Schedule (.csv)</button><button class="btn" onclick="exportBooks()">Books (.csv)</button><button class="btn" onclick="exportWish()">Wish list (.csv)</button><button class="btn" onclick="exportGoals()">Goals (.csv)</button><button class="btn" onclick="exportWeights()">Weight (.csv)</button><button class="btn" onclick="exportDrinks()">Alcohol (.csv)</button>
     <button class="btn" onclick="download('${YEAR}-plans.txt', planText())">Summary (.txt)</button><button class="btn" onclick="shareText('${YEAR} plans', planText())">📤 Share summary</button></div>
     <p class="hint">CSV files open in Excel or Google Sheets.</p></div>
   <div class="card"><h3>Settings</h3>
     <label for="st_budget">Overall budget for ${YEAR} spending (£, optional)</label><input id="st_budget" type="number" step="1" inputmode="decimal" value="${esc(S.settings.budget)}">
     <button class="btn primary block mt" onclick="S.settings.budget=$('#st_budget').value===''?'':+$('#st_budget').value;save();toast('Saved')">Save settings</button></div>
   <div class="card"><h3>Danger zone</h3><button class="btn danger block" onclick="wipe()">🗑 Delete all plans</button></div>
-  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.books.length} books · ${S.wish.length} on wish list · ${S.goals.length} goals · ${S.weights.length} weigh-ins · ${S.drinks.length} drinks entries · stored privately on this phone</p>`;
+  <p class="muted small center">2027 · version ${VERSION}<br>${S.items.length} plans · ${S.sched.length} scheduled · ${S.books.length} books · ${S.wish.length} on wish list · ${S.goals.length} goals · ${S.weights.length} weigh-ins · ${S.drinks.length} drinks entries · stored privately on this phone</p>`;
 }
 async function backup(share) {
   S.meta.lastBackup = nowIso(); save();
@@ -587,6 +591,7 @@ function restoreFile(file) {
     $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
       nj.weights.forEach(x => { if (!S.weights.some(w => w.id === x.id)) { S.weights.push(x); a++; } });
       nj.drinks.forEach(x => { const e = S.drinks.find(d => d.id === x.id); if (!e) { S.drinks.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
+      nj.sched.forEach(x => { const e = S.sched.find(y => y.id === x.id); if (!e) { if (x.updated) { S.sched.push(x); a++; } } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       if ((nj.audible.updated || '') > (S.audible.updated || '')) { S.audible = nj.audible; u++; }
       nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.goals.forEach(x => { const e = S.goals.find(g => g.id === x.id); if (!e) { S.goals.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
@@ -607,6 +612,72 @@ function exportSteps() {
   download(YEAR + '-steps-' + isoDay(new Date()) + '.csv', '﻿' + toCsv(rows), 'text/csv');
 }
 function wipe() { if (!confirm('Delete ALL plans from this phone?') || !confirm('Really? Make sure you have a backup.')) return; S = blank(); save(); go('overview'); render(); }
+
+/* ================= SCHEDULE ================= */
+const SC_TYPES = { Item: { icon: '📦', many: 'Items' }, Bill: { icon: '🧾', many: 'Bills' }, Subscription: { icon: '🔁', many: 'Subs' } };
+const SC_FREQ = { once: 'One-off', weekly: 'Weekly', '4weekly': 'Every 4 weeks', monthly: 'Monthly', quarterly: 'Every 3 months', halfyearly: 'Every 6 months', yearly: 'Yearly' };
+const SC_STEP = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12 };
+// every due date of an entry within YEAR; key identifies that payment for the paid tick
+function scDates(x) {
+  const [y, m, d] = x.date.split('-').map(Number), out = [], add = (date, key) => { if (date >= x.date && (!x.end || date <= x.end) && date.startsWith(YEAR + '-')) out.push({ x, date, key }); };
+  if (x.freq === 'once') add(x.date, 'once');
+  else if (SC_STEP[x.freq]) for (let k = 0; k < 12; k++) {
+    const gap = (YEAR - y) * 12 + k + 1 - m; if (gap < 0 || gap % SC_STEP[x.freq]) continue;
+    add(isoDay(new Date(YEAR, k, Math.min(d, new Date(YEAR, k + 1, 0).getDate()))), monthKey(k));
+  } else { const n = x.freq === '4weekly' ? 28 : 7; for (let t = new Date(y, m - 1, d); t.getFullYear() <= YEAR; t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n)) add(isoDay(t), isoDay(t)); }
+  return out;
+}
+const scAll = f => S.sched.filter(x => !f || f === 'All' || x.type === f).flatMap(scDates).sort((a, b) => a.date.localeCompare(b.date) || a.x.name.localeCompare(b.x.name));
+const scPaid = o => o.x.paid.includes(o.key);
+const scSum = l => l.reduce((t, o) => t + num(o.x.amount), 0);
+function viewSchedule() {
+  setHeader('Schedule ' + YEAR, { actions: [['＋ Add', 'schedModal()']] });
+  const f = ui.scType = ui.scType || 'All', all = scAll(f), today = isoDay(new Date()), cur = today.slice(0, 4) === String(YEAR) ? today.slice(0, 7) : '';
+  const tot = scSum(all), left = scSum(all.filter(o => !scPaid(o))), open = ui.scOpen || [cur || monthKey(0)];
+  const off = S.sched.filter(x => (f === 'All' || x.type === f) && !scDates(x).length);
+  main.innerHTML = `
+    <div class="seg">${['All', ...Object.keys(SC_TYPES)].map(t => `<button class="${f === t ? 'on' : ''}" onclick="ui.scType='${t}';saveUi();viewSchedule()">${t === 'All' ? 'All' : SC_TYPES[t].icon + ' ' + SC_TYPES[t].many}</button>`).join('')}</div>
+    <div class="stat"><div class="card"><b>${money2(tot)}</b><span>${YEAR} total</span></div><div class="card"><b>${money2(left)}</b><span>Still to pay</span></div><div class="card"><b>${money2(tot / 12)}</b><span>Average a month</span></div></div>
+    ${MONTHS.map((_, k) => {
+      const key = monthKey(k), l = all.filter(o => o.date.startsWith(key)), done = l.filter(scPaid).length;
+      return `<details class="card sc-m${key === cur ? ' now' : ''}" data-m="${key}" ${open.includes(key) ? 'open' : ''} ontoggle="scToggle()"><summary><b>${esc(monthName(key))}</b><span class="muted small">${l.length ? `${done} of ${l.length} paid` : 'nothing due'}</span><b>${l.length ? money2(scSum(l)) : ''}</b></summary>
+        <div class="sc-l">${l.map(o => { const p = scPaid(o), T = SC_TYPES[o.x.type] || SC_TYPES.Item; return `<div class="sc-r${p ? ' paid' : ''}"><input type="checkbox" aria-label="Paid: ${esc(o.x.name)}, ${fmtD(o.date)}" ${p ? 'checked' : ''} onchange="scTick('${esc(o.x.id)}','${esc(o.key)}')">
+          <div class="sc-t" onclick="schedModal('${esc(o.x.id)}')"><b>${T.icon} ${esc(o.x.name)}</b><div class="muted small"><span class="${!p && o.date < today ? 'over' : ''}">${fmtD(o.date)}</span> · ${SC_FREQ[o.x.freq] || ''}${o.x.notes ? ' · ' + esc(o.x.notes) : ''}</div></div><b class="num">${money2(o.x.amount)}</b></div>`; }).join('') || '<p class="muted small">Nothing due this month.</p>'}</div></details>`;
+    }).join('')}
+    ${off.length ? `<div class="card"><h3>Nothing due in ${YEAR}</h3>${off.map(x => `<div class="sc-r"><div class="sc-t" onclick="schedModal('${esc(x.id)}')"><b>${esc(x.name)}</b> <span class="muted small">${fmtD(x.date)} · ${SC_FREQ[x.freq] || ''}</span></div></div>`).join('')}</div>` : ''}
+    <p class="hint center">Tick when paid. Tap a name to edit or delete it.</p>`;
+}
+function scToggle() { const d = [...document.querySelectorAll('.sc-m')]; if (d.length) { ui.scOpen = d.filter(x => x.open).map(x => x.dataset.m); saveUi(); } }
+function scTick(id, key) { const x = S.sched.find(y => y.id === id); x.paid = x.paid.includes(key) ? x.paid.filter(k => k !== key) : [...x.paid, key]; x.updated = nowIso(); save(); viewSchedule(); }
+function schedModal(id) {
+  const now = isoDay(new Date()), x = id ? S.sched.find(y => y.id === id) : { name: '', type: ui.scType && ui.scType !== 'All' ? ui.scType : 'Bill', amount: '', date: now.startsWith(YEAR + '-') ? now : YEAR + '-01-01', freq: 'monthly', end: '', notes: '' }; if (!x) return;
+  openModal(`<h3>${id ? 'Edit' : 'Add to'} schedule</h3>
+    <label for="sc_n">Name *</label><input id="sc_n" value="${esc(x.name)}" placeholder="e.g. Car insurance">
+    <div class="grid2"><div><label for="sc_t">Type</label><select id="sc_t">${opts(Object.keys(SC_TYPES).map(t => [t, SC_TYPES[t].icon + ' ' + t]), x.type)}</select></div>
+      <div><label for="sc_a">Amount (£)</label><input id="sc_a" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.amount)}"></div>
+      <div><label for="sc_f">How often</label><select id="sc_f" onchange="$('#sc_eb').style.display=this.value==='once'?'none':''">${opts(Object.entries(SC_FREQ), x.freq)}</select></div>
+      <div><label for="sc_d">Due (first date)</label><input id="sc_d" type="date" value="${esc(x.date)}"></div></div>
+    <div id="sc_eb" style="display:${x.freq === 'once' ? 'none' : ''}"><label for="sc_e">Ends <span class="muted small">(leave blank if ongoing)</span></label><input id="sc_e" type="date" value="${esc(x.end || '')}"></div>
+    <label for="sc_o">Notes</label><input id="sc_o" value="${esc(x.notes || '')}">
+    ${id && x.freq !== 'once' ? '<p class="hint">Changes apply to every month it appears in.</p>' : ''}
+    <div class="grid2 mt">${id ? `<button class="btn danger" onclick="delSched('${esc(id)}')">🗑 Delete</button>` : `<button class="btn" onclick="closeModal()">Cancel</button>`}<button class="btn primary" onclick="saveSched(${id ? `'${esc(id)}'` : 'null'})">💾 Save</button></div>`);
+}
+function saveSched(id) {
+  const name = $('#sc_n').value.trim(), date = $('#sc_d').value, a = $('#sc_a').value, freq = $('#sc_f').value, end = freq === 'once' ? '' : $('#sc_e').value;
+  if (!name) { toast('Give it a name'); $('#sc_n').focus(); return; } if (!date) { toast('Pick a due date'); return; }
+  if (a !== '' && !(+a >= 0)) { toast('Check the amount'); return; } if (end && end < date) { toast('The end date is before the first date'); return; }
+  const v = { name, type: $('#sc_t').value, amount: a === '' ? '' : Math.round(+a * 100) / 100, date, freq, end, notes: $('#sc_o').value.trim(), updated: nowIso() };
+  let x; if (id) x = Object.assign(S.sched.find(y => y.id === id), v); else S.sched.push(x = Object.assign({ id: uid(), added: nowIso(), paid: [] }, v));
+  if (ui.scType !== 'All' && ui.scType !== v.type) ui.scType = 'All';
+  const first = scDates(x)[0]; if (!id && first && ui.scOpen && !ui.scOpen.includes(first.date.slice(0, 7))) ui.scOpen.push(first.date.slice(0, 7));
+  saveUi(); save(); closeModal(); viewSchedule(); toast(id ? 'Saved' : 'Added ' + name);
+}
+function delSched(id) { const x = S.sched.find(y => y.id === id); if (!confirm(`Delete "${x.name}"${x.freq === 'once' ? '' : ' from every month'}?`)) return; S.sched = S.sched.filter(y => y.id !== id); save(); closeModal(); viewSchedule(); }
+function exportSched() {
+  const rows = [['Month', 'Due', 'Name', 'Type', 'How often', 'Amount (£)', 'Paid', 'Notes']];
+  scAll().forEach(o => rows.push([monthName(o.date.slice(0, 7)), o.date, o.x.name, o.x.type, SC_FREQ[o.x.freq], o.x.amount === '' ? '' : (+o.x.amount).toFixed(2), scPaid(o) ? 'yes' : '', o.x.notes || '']));
+  download(YEAR + '-schedule-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
+}
 
 /* ================= GOALS ================= */
 const G_STATUS = ['Not started', 'On track', 'Behind', 'Done', 'Dropped'];

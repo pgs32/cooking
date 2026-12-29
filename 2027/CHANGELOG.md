@@ -1,5 +1,10 @@
 # 2027 – changelog
 
+## 2026-12-29.2
+- New Schedule tab: items, bills and subscriptions listed by month with monthly and yearly totals; one-off, weekly, 4-weekly, monthly, 3-monthly, 6-monthly or yearly; tick when paid; filter by type; CSV export and included in backups
+- The Audible renewal is already in May
+- The tab bar now scrolls sideways, as there are 11 tabs
+
 ## 2026-12-29.1
 - Books: Audible account card – expiry date, credits left, credits needed at one a month up to the expiry month, and any shortfall
 - "Use a credit" records the date and audiobook and takes one off (with Undo); Edit changes credits, expiry, renewal cost and notes; included in backups
