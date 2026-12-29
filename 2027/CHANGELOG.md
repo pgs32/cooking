@@ -1,5 +1,9 @@
 # 2027 – changelog
 
+## 2026-12-29.6
+- Schedule: maturing accounts, with bank, maturity date, value including interest, interest and whether it is an ISA; shown in the month they mature, kept out of the bills totals, with their own filter, received tick and CSV export
+- Restore accepts merge-only files, which add entries and cannot replace what is there
+
 ## 2026-12-29.5
 - Schedule: last year's prices now have an estimated increase added (5%, editable in the banner, 0 for none), labelled as an estimate on every entry with the original price; the CSV export has both amounts
 
