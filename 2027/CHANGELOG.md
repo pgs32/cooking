@@ -1,5 +1,8 @@
 # 2027 – changelog
 
+## 2026-12-29.7
+- Schedule: Payment drop-down on each entry (Direct Debit or Tesco MasterCard), shown in the list and the CSV export; the last choice is remembered for the next new entry
+
 ## 2026-12-29.6
 - Schedule: maturing accounts, with bank, maturity date, value including interest, interest and whether it is an ISA; shown in the month they mature, kept out of the bills totals, with their own filter, received tick and CSV export
 - Restore accepts merge-only files, which add entries and cannot replace what is there

@@ -147,7 +147,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-29.6';
+const VERSION = '2026-12-29.7';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -619,6 +619,7 @@ function wipe() { if (!confirm('Delete ALL plans from this phone?') || !confirm(
 
 /* ================= SCHEDULE ================= */
 const SC_TYPES = { Item: { icon: '📦', many: 'Items' }, Bill: { icon: '🧾', many: 'Bills' }, Subscription: { icon: '🔁', many: 'Subs' } };
+const SC_PAY = ['Direct Debit', 'Tesco MasterCard'];
 const SC_FREQ = { once: 'One-off', weekly: 'Weekly', '4weekly': 'Every 4 weeks', monthly: 'Monthly', quarterly: 'Every 3 months', halfyearly: 'Every 6 months', yearly: 'Yearly' };
 const SC_STEP = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12 };
 // every due date of an entry within YEAR; key identifies that payment for the paid tick
@@ -658,7 +659,7 @@ function viewSchedule() {
       if (mv && !mm.length) return '';
       return `<details class="card sc-m${key === cur ? ' now' : ''}" data-m="${key}" ${mv || open.includes(key) ? 'open' : ''} ontoggle="scToggle()"><summary><b>${esc(monthName(key))}</b><span class="muted small">${mv ? '' : l.length ? `${done} of ${l.length} paid` : mm.length ? '' : 'nothing due'}${mm.length ? `${l.length && !mv ? ' · ' : ''}🏦 ${mm.length} maturing` : ''}</span><b>${mv ? money2(matSum(mm)) : l.length ? ap(l) + money2(scSum(l)) : ''}</b></summary>
         <div class="sc-l">${l.map(o => { const p = scPaid(o), T = SC_TYPES[o.x.type] || SC_TYPES.Item; return `<div class="sc-r${p ? ' paid' : ''}"><input type="checkbox" aria-label="Paid: ${esc(o.x.name)}, ${fmtD(o.date)}" ${p ? 'checked' : ''} onchange="scTick('${esc(o.x.id)}','${esc(o.key)}')">
-          <div class="sc-t" onclick="schedModal('${esc(o.x.id)}')"><b>${T.icon} ${esc(o.x.name)}</b><div class="muted small"><span class="${!p && o.date < today ? 'over' : ''}">${fmtD(o.date)}</span> · ${SC_FREQ[o.x.freq] || ''}${o.x.notes ? ' · ' + esc(o.x.notes) : ''}</div>${o.x.lastYear ? `<span class="sc-ly">${o.x.amount === '' ? YEAR - 1 + ' price' : scUp() ? `Estimate: ${YEAR - 1} price ${money2(o.x.amount)} + ${scUp()}%` : YEAR - 1 + ' price'}</span>` : ''}</div><b class="num">${o.x.lastYear && o.x.amount !== '' ? '≈' : ''}${money2(scAmt(o.x))}</b></div>`; }).join('') || (mm.length ? '' : '<p class="muted small">Nothing due this month.</p>')}${mm.length ? (mv ? '' : `<div class="sc-h">🏦 Maturing – money back to you</div>`) + mm.map(matRow).join('') : ''}</div></details>`;
+          <div class="sc-t" onclick="schedModal('${esc(o.x.id)}')"><b>${T.icon} ${esc(o.x.name)}</b><div class="muted small"><span class="${!p && o.date < today ? 'over' : ''}">${fmtD(o.date)}</span> · ${SC_FREQ[o.x.freq] || ''}${o.x.pay ? ' · ' + esc(o.x.pay) : ''}${o.x.notes ? ' · ' + esc(o.x.notes) : ''}</div>${o.x.lastYear ? `<span class="sc-ly">${o.x.amount === '' ? YEAR - 1 + ' price' : scUp() ? `Estimate: ${YEAR - 1} price ${money2(o.x.amount)} + ${scUp()}%` : YEAR - 1 + ' price'}</span>` : ''}</div><b class="num">${o.x.lastYear && o.x.amount !== '' ? '≈' : ''}${money2(scAmt(o.x))}</b></div>`; }).join('') || (mm.length ? '' : '<p class="muted small">Nothing due this month.</p>')}${mm.length ? (mv ? '' : `<div class="sc-h">🏦 Maturing – money back to you</div>`) + mm.map(matRow).join('') : ''}</div></details>`;
     }).join('')}
     ${mO.length ? `<details class="card sc-m"><summary><b>Maturing in other years</b><span class="muted small">🏦 ${mO.length}</span><b></b></summary><div class="sc-l">${mO.map(matRow).join('')}</div></details>` : ''}
     ${off.length ? `<div class="card"><h3>Nothing due in ${YEAR}</h3>${off.map(x => `<div class="sc-r"><div class="sc-t" onclick="schedModal('${esc(x.id)}')"><b>${esc(x.name)}</b> <span class="muted small">${fmtD(x.date)} · ${SC_FREQ[x.freq] || ''}</span></div></div>`).join('')}</div>` : ''}
@@ -667,13 +668,14 @@ function viewSchedule() {
 function scToggle() { if (ui.scType === 'Maturing') return; const d = [...document.querySelectorAll('.sc-m[data-m]')]; if (d.length) { ui.scOpen = d.filter(x => x.open).map(x => x.dataset.m); saveUi(); } }
 function scTick(id, key) { const x = S.sched.find(y => y.id === id); x.paid = x.paid.includes(key) ? x.paid.filter(k => k !== key) : [...x.paid, key]; x.updated = nowIso(); save(); viewSchedule(); }
 function schedModal(id) {
-  const now = isoDay(new Date()), x = id ? S.sched.find(y => y.id === id) : { name: '', type: SC_TYPES[ui.scType] ? ui.scType : 'Bill', amount: '', date: now.startsWith(YEAR + '-') ? now : YEAR + '-01-01', freq: 'monthly', end: '', notes: '', lastYear: !!ui.scLyNew }; if (!x) return;
+  const now = isoDay(new Date()), x = id ? S.sched.find(y => y.id === id) : { name: '', type: SC_TYPES[ui.scType] ? ui.scType : 'Bill', amount: '', date: now.startsWith(YEAR + '-') ? now : YEAR + '-01-01', freq: 'monthly', end: '', notes: '', pay: ui.scPayNew || '', lastYear: !!ui.scLyNew }; if (!x) return;
   openModal(`<h3>${id ? 'Edit' : 'Add to'} schedule</h3>
     <label for="sc_n">Name *</label><input id="sc_n" value="${esc(x.name)}" placeholder="e.g. Car insurance">
     <div class="grid2"><div><label for="sc_t">Type</label><select id="sc_t">${opts(Object.keys(SC_TYPES).map(t => [t, SC_TYPES[t].icon + ' ' + t]), x.type)}</select></div>
       <div><label for="sc_a">Amount (£)</label><input id="sc_a" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(x.amount)}" ${id && x.lastYear ? `oninput="$('#sc_ly').checked=this.value==='${esc(x.amount)}'"` : ''}></div>
       <div><label for="sc_f">How often</label><select id="sc_f" onchange="$('#sc_eb').style.display=this.value==='once'?'none':''">${opts(Object.entries(SC_FREQ), x.freq)}</select></div>
       <div><label for="sc_d">Due (first date)</label><input id="sc_d" type="date" value="${esc(x.date)}"></div></div>
+    <label for="sc_p">Payment</label><select id="sc_p">${opts([['', 'Not set'], ...uniq([...SC_PAY, x.pay].filter(Boolean))], x.pay || '')}</select>
     <div id="sc_eb" style="display:${x.freq === 'once' ? 'none' : ''}"><label for="sc_e">Ends <span class="muted small">(leave blank if ongoing)</span></label><input id="sc_e" type="date" value="${esc(x.end || '')}"></div>
     <label for="sc_ly" style="display:flex;gap:10px;align-items:center;font-size:.92rem;color:var(--ink)"><input id="sc_ly" type="checkbox" style="width:22px;height:22px;flex:none" ${x.lastYear ? 'checked' : ''}> This is last year's price (${YEAR - 1})</label>${scUp() ? `<p class="hint">Enter the ${YEAR - 1} price itself. The schedule adds an estimated ${scUp()}%.</p>` : ''}
     <label for="sc_o">Notes</label><input id="sc_o" value="${esc(x.notes || '')}">
@@ -684,8 +686,8 @@ function saveSched(id) {
   const name = $('#sc_n').value.trim(), date = $('#sc_d').value, a = $('#sc_a').value, freq = $('#sc_f').value, end = freq === 'once' ? '' : $('#sc_e').value;
   if (!name) { toast('Give it a name'); $('#sc_n').focus(); return; } if (!date) { toast('Pick a due date'); return; }
   if (a !== '' && !(+a >= 0)) { toast('Check the amount'); return; } if (end && end < date) { toast('The end date is before the first date'); return; }
-  const v = { name, type: $('#sc_t').value, amount: a === '' ? '' : Math.round(+a * 100) / 100, date, freq, end, notes: $('#sc_o').value.trim(), lastYear: $('#sc_ly').checked, updated: nowIso() };
-  if (!id) { ui.scLyNew = v.lastYear; if (!v.lastYear) ui.scLy = false; }
+  const v = { name, type: $('#sc_t').value, amount: a === '' ? '' : Math.round(+a * 100) / 100, date, freq, end, notes: $('#sc_o').value.trim(), pay: $('#sc_p').value, lastYear: $('#sc_ly').checked, updated: nowIso() };
+  if (!id) { ui.scLyNew = v.lastYear; ui.scPayNew = v.pay; if (!v.lastYear) ui.scLy = false; }
   let x; if (id) x = Object.assign(S.sched.find(y => y.id === id), v); else S.sched.push(x = Object.assign({ id: uid(), added: nowIso(), paid: [] }, v));
   if (ui.scType !== 'All' && ui.scType !== v.type) ui.scType = 'All';
   const first = scDates(x)[0]; if (!id && first && ui.scOpen && !ui.scOpen.includes(first.date.slice(0, 7))) ui.scOpen.push(first.date.slice(0, 7));
@@ -693,8 +695,8 @@ function saveSched(id) {
 }
 function delSched(id) { const x = S.sched.find(y => y.id === id); if (!confirm(`Delete "${x.name}"${x.freq === 'once' ? '' : ' from every month'}?`)) return; S.sched = S.sched.filter(y => y.id !== id); save(); closeModal(); viewSchedule(); }
 function exportSched() {
-  const rows = [['Month', 'Due', 'Name', 'Type', 'How often', 'Amount (£)', 'Price basis', 'Price entered (£)', 'Paid', 'Notes']];
-  scAll().forEach(o => rows.push([monthName(o.date.slice(0, 7)), o.date, o.x.name, o.x.type, SC_FREQ[o.x.freq], o.x.amount === '' ? '' : scAmt(o.x).toFixed(2), o.x.lastYear ? `${scUp() ? 'Estimate: ' : ''}${YEAR - 1} price${scUp() ? ' + ' + scUp() + '%' : ''}` : '', o.x.amount === '' ? '' : (+o.x.amount).toFixed(2), scPaid(o) ? 'yes' : '', o.x.notes || '']));
+  const rows = [['Month', 'Due', 'Name', 'Type', 'How often', 'Amount (£)', 'Price basis', 'Price entered (£)', 'Payment', 'Paid', 'Notes']];
+  scAll().forEach(o => rows.push([monthName(o.date.slice(0, 7)), o.date, o.x.name, o.x.type, SC_FREQ[o.x.freq], o.x.amount === '' ? '' : scAmt(o.x).toFixed(2), o.x.lastYear ? `${scUp() ? 'Estimate: ' : ''}${YEAR - 1} price${scUp() ? ' + ' + scUp() + '%' : ''}` : '', o.x.amount === '' ? '' : (+o.x.amount).toFixed(2), o.x.pay || '', scPaid(o) ? 'yes' : '', o.x.notes || '']));
   download(YEAR + '-schedule-' + isoDay(new Date()) + '.csv', '\ufeff' + toCsv(rows), 'text/csv');
 }
 
