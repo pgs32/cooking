@@ -145,7 +145,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-29.3';
+const VERSION = '2026-12-29.4';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -640,7 +640,7 @@ function viewSchedule() {
   const off = S.sched.filter(x => (f === 'All' || x.type === f) && !scDates(x).length);
   main.innerHTML = `
     <div class="seg">${['All', ...Object.keys(SC_TYPES)].map(t => `<button class="${f === t ? 'on' : ''}" onclick="ui.scType='${t}';saveUi();viewSchedule()">${t === 'All' ? 'All' : SC_TYPES[t].icon + ' ' + SC_TYPES[t].many}</button>`).join('')}</div>
-    <div class="stat"><div class="card"><b>${ap(all)}${money2(tot)}</b><span>${YEAR} total</span></div><div class="card"><b>${ap(all.filter(o => !scPaid(o)))}${money2(left)}</b><span>Still to pay</span></div><div class="card"><b>${ap(all)}${money2(tot / 12)}</b><span>Average a month</span></div></div>
+    <div class="stat"><div class="card"><b>${ap(all)}${money(tot)}</b><span>${YEAR} total</span></div><div class="card"><b>${ap(all.filter(o => !scPaid(o)))}${money(left)}</b><span>Still to pay</span></div><div class="card"><b>${ap(all)}${money(tot / 12)}</b><span>Average a month</span></div></div>
     ${nLy ? `<div class="banner"><b>${nLy} price${nLy === 1 ? '' : 's'} from ${YEAR - 1}</b>, making up ${money2(scSum(lyAll))} of the ${YEAR} total. The real cost will probably be higher.<button class="btn sm block mt" onclick="ui.scLy=!ui.scLy;saveUi();viewSchedule()">${ui.scLy ? 'Show everything' : 'Show only these'}</button></div>` : ''}
     ${MONTHS.map((_, k) => {
       const key = monthKey(k), l = all.filter(o => o.date.startsWith(key)), done = l.filter(scPaid).length;

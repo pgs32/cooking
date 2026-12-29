@@ -1,5 +1,8 @@
 # 2027 – changelog
 
+## 2026-12-29.4
+- Schedule: the three totals at the top are in whole pounds so they fit on a phone
+
 ## 2026-12-29.3
 - Schedule: "This is last year's price" tick box; marked entries show a "2026 price" badge, totals that include them show ≈, and a banner counts them and can list only those
 - Changing the amount clears the mark; the choice is remembered for the next new entry; added to the CSV export
