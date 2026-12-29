@@ -147,7 +147,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-29.7';
+const VERSION = '2026-12-29.8';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -596,10 +596,12 @@ function restoreFile(file) {
       nj.drinks.forEach(x => { const e = S.drinks.find(d => d.id === x.id); if (!e) { S.drinks.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.mats.forEach(x => { const e = S.mats.find(y => y.id === x.id); if (!e) { S.mats.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.sched.forEach(x => { const e = S.sched.find(y => y.id === x.id); if (!e) { if (x.updated) { S.sched.push(x); a++; } } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
+      // merge-only files can fill in a payment method, but only where none is set
+      let fp = 0; if (j.mergeOnly && j.fillPay) S.sched.forEach(x => { if (!x.pay && SC_PAY.includes(j.fillPay[x.id])) { x.pay = j.fillPay[x.id]; x.updated = nowIso(); fp++; } });
       if ((nj.audible.updated || '') > (S.audible.updated || '')) { S.audible = nj.audible; u++; }
       nj.books.forEach(x => { const e = S.books.find(b => b.id === x.id); if (!e) { S.books.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       nj.goals.forEach(x => { const e = S.goals.find(g => g.id === x.id); if (!e) { S.goals.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
-      nj.wish.forEach(x => { if (S.books.some(b => b.fromWish === x.id)) return; const e = S.wish.find(w => w.id === x.id); if (!e) { S.wish.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated`); go(j.mergeOnly && nj.mats.length ? 'schedule' : 'overview'); if (j.mergeOnly && nj.mats.length) { ui.scType = 'Maturing'; saveUi(); } render(); };
+      nj.wish.forEach(x => { if (S.books.some(b => b.fromWish === x.id)) return; const e = S.wish.find(w => w.id === x.id); if (!e) { S.wish.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } }); save(); closeModal(); toast(`Merged: ${a} new, ${u} updated${fp ? `, ${fp} payment methods set` : ''}`, fp ? 4000 : 2200); go(j.mergeOnly && nj.mats.length ? 'schedule' : 'overview'); if (j.mergeOnly && nj.mats.length) { ui.scType = fp ? 'All' : 'Maturing'; saveUi(); } render(); };
   };
   rd.readAsText(file);
 }

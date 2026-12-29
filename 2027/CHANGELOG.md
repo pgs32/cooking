@@ -1,5 +1,8 @@
 # 2027 – changelog
 
+## 2026-12-29.8
+- Merge-only files can set the payment method on schedule entries that have none; choices already made are kept
+
 ## 2026-12-29.7
 - Schedule: Payment drop-down on each entry (Direct Debit or Tesco MasterCard), shown in the list and the CSV export; the last choice is remembered for the next new entry
 
