@@ -1,5 +1,9 @@
 # 2027 – changelog
 
+## 2026-12-29.1
+- Books: Audible account card – expiry date, credits left, credits needed at one a month up to the expiry month, and any shortfall
+- "Use a credit" records the date and audiobook and takes one off (with Undo); Edit changes credits, expiry, renewal cost and notes; included in backups
+
 ## 2026-12-28.1
 - Books: audiobook listening time is now two boxes, hours : minutes, because phone number pads have no ":" key
 - Books: "One book a month" bar at the top – green on target, red when behind, with a marker for how many are due by now (each month's book is due by the end of that month; books, eBooks and audiobooks all count)
