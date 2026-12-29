@@ -1,5 +1,8 @@
 # 2027 – changelog
 
+## 2026-12-29.5
+- Schedule: last year's prices now have an estimated increase added (5%, editable in the banner, 0 for none), labelled as an estimate on every entry with the original price; the CSV export has both amounts
+
 ## 2026-12-29.4
 - Schedule: the three totals at the top are in whole pounds so they fit on a phone
 
