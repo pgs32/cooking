@@ -1,5 +1,11 @@
 # 2027 – changelog
 
+## 2026-12-30.1
+- Schedule: categories on every entry, chosen automatically from the name and editable, including your own; shown in the list and the CSV export
+- Schedule: search by name, category, month, amount or notes; filter by category, payment method and paid or still to pay; totals follow what is found
+- Schedule: sort by month, category (with a total for each), payment method, cost or name
+- Merge-only files skip schedule entries with the same date and amount as one already there, and open the schedule afterwards
+
 ## 2026-12-29.8
 - Merge-only files can set the payment method on schedule entries that have none; choices already made are kept
 
