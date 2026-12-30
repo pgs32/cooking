@@ -1,5 +1,8 @@
 # 2027 – changelog
 
+## 2026-12-30.2
+- Merge-only files correct the interest on a maturing account that is already there (same bank, person, amount and date) instead of adding it a second time; the received tick and your own notes are kept
+
 ## 2026-12-30.1
 - Schedule: categories on every entry, chosen automatically from the name and editable, including your own; shown in the list and the CSV export
 - Schedule: search by name, category, month, amount or notes; filter by category, payment method and paid or still to pay; totals follow what is found

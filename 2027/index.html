@@ -148,7 +148,7 @@ th{color:var(--acc2)}
 </nav>
 <script>
 'use strict';
-const VERSION = '2026-12-30.1';
+const VERSION = '2026-12-30.2';
 const KEY = 'plan2027.data.v1', UIKEY = 'plan2027.ui.v1';
 const YEAR = 2027;
 const TYPES = {
@@ -595,8 +595,18 @@ function restoreFile(file) {
     $('#rM').onclick = () => { let a = 0, u = 0; const nj = normalise(j); nj.items.forEach(x => { const e = I(x.id); if (!e) { S.items.push(x); a++; } else if (x.updated > e.updated) { Object.assign(e, x); u++; } });
       nj.weights.forEach(x => { if (!S.weights.some(w => w.id === x.id)) { S.weights.push(x); a++; } });
       nj.drinks.forEach(x => { const e = S.drinks.find(d => d.id === x.id); if (!e) { S.drinks.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
-      nj.mats.forEach(x => { const e = S.mats.find(y => y.id === x.id); if (!e) { S.mats.push(x); a++; } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
-      let dup = 0; const had = S.sched.slice(), ns = []; nj.sched.forEach(x => { const e = S.sched.find(y => y.id === x.id); if (!e) { if (j.mergeOnly && x.amount !== '' && had.some(y => y.date === x.date && +y.amount === +x.amount)) { dup++; return; } if (x.updated) { ns.push(x); S.sched.push(x); a++; } } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
+      let dup = 0; const mUsed = new Set();
+      nj.mats.forEach(x => {
+        const e = S.mats.find(y => y.id === x.id), newer = y => (x.updated || '') > (y.updated || '');
+        if (e) { mUsed.add(e.id); if (newer(e)) { Object.assign(e, x); u++; } return; }
+        // merge-only files correct the interest on an account already here, instead of adding it twice
+        const s = j.mergeOnly && matSame(x, mUsed);
+        if (!s) { S.mats.push(x); mUsed.add(x.id); a++; return; }
+        mUsed.add(s.id); if (!newer(s)) { dup++; return; }
+        ['account', 'owner', 'capital', 'notes'].forEach(k => { if ((s[k] ?? '') === '') s[k] = x[k] ?? ''; });
+        s.interest = x.interest; s.est = !!x.est; s.updated = x.updated; u++;
+      });
+      const had = S.sched.slice(), ns = []; nj.sched.forEach(x => { const e = S.sched.find(y => y.id === x.id); if (!e) { if (j.mergeOnly && x.amount !== '' && had.some(y => y.date === x.date && +y.amount === +x.amount)) { dup++; return; } if (x.updated) { ns.push(x); S.sched.push(x); a++; } } else if ((x.updated || '') > (e.updated || '')) { Object.assign(e, x); u++; } });
       // merge-only files can fill in a payment method, but only where none is set
       let fp = 0; if (j.mergeOnly && j.fillPay) S.sched.forEach(x => { if (!x.pay && SC_PAY.includes(j.fillPay[x.id])) { x.pay = j.fillPay[x.id]; x.updated = nowIso(); fp++; } });
       if ((nj.audible.updated || '') > (S.audible.updated || '')) { S.audible = nj.audible; u++; }
@@ -760,6 +770,13 @@ function exportSched() {
 
 /* ----- maturing accounts: kept on the phone only, never in this file ----- */
 const matVal = x => num(x.capital) + num(x.interest);
+// The same account under another id: same bank, maturing within a week, same person and amount where both are known
+function matSame(x, used) {
+  const w = b => String(b || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0], days = y => Math.abs(parseDay(y.date) - parseDay(x.date)) / 864e5;
+  const l = S.mats.filter(y => !used.has(y.id) && w(y.bank) === w(x.bank) && days(y) <= 7 && (!y.owner || !x.owner || y.owner === x.owner)
+    && (!num(y.capital) || !num(x.capital) || Math.abs(num(y.capital) - num(x.capital)) <= num(x.capital) * 0.02));
+  return l.find(y => y.owner && y.owner === x.owner) || l[0];
+}
 const matSum = l => l.reduce((t, x) => t + matVal(x), 0);
 const matDate = s => parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 function matRow(x) {
